@@ -130,9 +130,9 @@ export class SupabaseMultiplayer {
         .range(from, from + pageSize - 1);
       if (error) throw error;
       all.push(...(data || []));
-      if (!data || data.length < pageSize || all.length >= 12000) break;
+      if (!data || data.length < pageSize) break;
     }
-    return all.reverse().slice(-12000);
+    return all.reverse();
   }
 
   async saveBulletHoles(holes, weapon) {
