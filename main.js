@@ -46,6 +46,9 @@ const onlineCount = document.querySelector('#online-count');
 const chatLog = document.querySelector('#chat-log');
 const chatForm = document.querySelector('#chat-form');
 const chatInput = document.querySelector('#chat-input');
+const chatBox = document.querySelector('#chat');
+const playerList = document.querySelector('#player-list');
+const playerListItems = document.querySelector('#player-list-items');
 const menu = document.querySelector('#start-menu');
 const playButton = document.querySelector('#play-button');
 const usernameInput = document.querySelector('#username');
@@ -62,6 +65,8 @@ const chatMessageIds = new Set();
 let chatHistoryLoaded = false;
 let gamePaused = false;
 let ambientMode = null;
+let chatOpen = false;
+let playersPresent = [];
 
 try { usernameInput.value = localStorage.getItem('totalburst.username') || 'Player'; } catch {}
 
@@ -113,8 +118,25 @@ function renderLeaderboard(entries) {
   }
 }
 
+function renderPlayerList(players = playersPresent) {
+  playersPresent = players;
+  playerListItems.replaceChildren();
+  for (const person of players) {
+    const row = document.createElement('li');
+    row.className = 'player-list-row';
+    const name = document.createElement('span');
+    name.textContent = cleanUsername(person.username);
+    const status = document.createElement('span');
+    status.textContent = person.id === network.userId ? 'YOU' : '';
+    row.append(name, status);
+    playerListItems.appendChild(row);
+  }
+}
+
 const network = new SupabaseMultiplayer({
   onPresence: (players) => {
+    playersPresent = players;
+    renderPlayerList(players);
     onlineCount.textContent = `Players online: ${players.length}`;
     remotes.setPresent(new Set(players.map((item) => item.id).filter((id) => id !== network.userId)));
   },
@@ -197,7 +219,7 @@ function addBulletMark(hit) {
 }
 
 function shotHitsLocalPlayer(action, mapHit = null) {
-  if (!world || !player.grounded) return null;
+  if (!world || player.health <= 0) return null;
   const originData = action.origin;
   const directionData = action.direction;
   if (!originData || !directionData) return null;
@@ -205,10 +227,10 @@ function shotHitsLocalPlayer(action, mapHit = null) {
   const direction = new THREE.Vector3(directionData.x, directionData.y, directionData.z).normalize();
   const crouched = player.isCrouching || player.isSliding;
   const feet = player.position;
-  const bodyCenter = new THREE.Vector3(feet.x, feet.y + (crouched ? 0.64 : 1.03), feet.z);
-  const headCenter = new THREE.Vector3(feet.x, feet.y + (crouched ? 1.12 : 1.78), feet.z);
-  const bodyDistance = raySphereDistance(origin, direction, bodyCenter, crouched ? 0.36 : 0.39);
-  const headDistance = raySphereDistance(origin, direction, headCenter, 0.23);
+  const bodyCenter = new THREE.Vector3(feet.x, feet.y + (crouched ? 0.60 : 1.00), feet.z);
+  const headCenter = new THREE.Vector3(feet.x, feet.y + (crouched ? 1.08 : 1.73), feet.z);
+  const bodyDistance = raySphereDistance(origin, direction, bodyCenter, crouched ? 0.49 : 0.58);
+  const headDistance = raySphereDistance(origin, direction, headCenter, crouched ? 0.25 : 0.30);
   let distance = null;
   let headshot = false;
   if (headDistance !== null) { distance = headDistance; headshot = true; }
@@ -222,10 +244,10 @@ function nearestRemotePlayerHit(origin, direction, ignoreId = null) {
   for (const state of remotes.values()) {
     if (!state?.user_id || state.user_id === ignoreId) continue;
     const crouched = Boolean(state.crouching || state.sliding);
-    const body = new THREE.Vector3(state.x, state.y + (crouched ? 0.64 : 1.03), state.z);
-    const head = new THREE.Vector3(state.x, state.y + (crouched ? 1.12 : 1.78), state.z);
-    const bodyDistance = raySphereDistance(origin, direction, body, crouched ? 0.36 : 0.39);
-    const headDistance = raySphereDistance(origin, direction, head, 0.23);
+    const body = new THREE.Vector3(state.x, state.y + (crouched ? 0.60 : 1.00), state.z);
+    const head = new THREE.Vector3(state.x, state.y + (crouched ? 1.08 : 1.73), state.z);
+    const bodyDistance = raySphereDistance(origin, direction, body, crouched ? 0.49 : 0.58);
+    const headDistance = raySphereDistance(origin, direction, head, crouched ? 0.25 : 0.30);
     for (const hit of [
       bodyDistance === null ? null : { distance: bodyDistance, headshot: false },
       headDistance === null ? null : { distance: headDistance, headshot: true },
@@ -275,11 +297,18 @@ function handleRemoteAction(action) {
     const origin = new THREE.Vector3(action.origin?.x ?? NaN, action.origin?.y ?? NaN, action.origin?.z ?? NaN);
     const direction = new THREE.Vector3(action.direction?.x ?? NaN, action.direction?.y ?? NaN, action.direction?.z ?? NaN).normalize();
     if (Number.isFinite(origin.x) && Number.isFinite(direction.x)) {
-      const mapHit = mapHitForShot(origin, direction);
-      const playerHit = action.user_id !== network.userId ? shotHitsLocalPlayer(action, mapHit) : null;
-      const remoteHit = nearestRemotePlayerHit(origin, direction, action.user_id);
-      const nearestPlayerDistance = Math.min(playerHit?.distance ?? Infinity, remoteHit?.distance ?? Infinity);
-      if (mapHit && mapHit.distance < nearestPlayerDistance) addBulletMark(mapHit);
+      if (action.impact?.point && action.impact?.normal) {
+        addBulletMark({
+          point: new THREE.Vector3(action.impact.point.x, action.impact.point.y, action.impact.point.z),
+          normal: new THREE.Vector3(action.impact.normal.x, action.impact.normal.y, action.impact.normal.z),
+        });
+      } else if (!('impact' in action)) {
+        const mapHit = mapHitForShot(origin, direction);
+        const playerHit = action.user_id !== network.userId ? shotHitsLocalPlayer(action, mapHit) : null;
+        const remoteHit = nearestRemotePlayerHit(origin, direction, action.user_id);
+        const nearestPlayerDistance = Math.min(playerHit?.distance ?? Infinity, remoteHit?.distance ?? Infinity);
+        if (mapHit && mapHit.distance < nearestPlayerDistance) addBulletMark(mapHit);
+      }
       if (playerHit) {
         const damage = playerHit.headshot ? 100 : 34;
         player.takeDamage(damage, action.user_id, playerHit.headshot, action.username);
@@ -326,12 +355,17 @@ weaponSystem.onShot = () => {
   const direction = camera.getWorldDirection(new THREE.Vector3());
   const mapHit = mapHitForShot(origin, direction);
   const remoteHit = nearestRemotePlayerHit(origin, direction, network.userId);
-  if (mapHit && (!remoteHit || mapHit.distance < remoteHit.distance)) addBulletMark(mapHit);
+  const impact = mapHit && (!remoteHit || mapHit.distance < remoteHit.distance) ? {
+    point: { x: mapHit.point.x, y: mapHit.point.y, z: mapHit.point.z },
+    normal: { x: mapHit.normal.x, y: mapHit.normal.y, z: mapHit.normal.z },
+  } : null;
+  if (impact) addBulletMark(mapHit);
   network.sendAction({
     type: 'shot',
     position: { x: player.position.x, y: player.position.y + player.currentEyeHeight * 0.7, z: player.position.z },
     origin: { x: origin.x, y: origin.y, z: origin.z },
     direction: { x: direction.x, y: direction.y, z: direction.z },
+    impact,
   });
 };
 weaponSystem.onReload = () => network.sendAction({
@@ -399,7 +433,11 @@ for (const [inputId, key, outputId] of settingBindings) {
 
 function showPauseMenu() {
   if (!gameStarted) return;
+  closeChat();
+  playerList.classList.remove('players-visible');
+  playerList.setAttribute('aria-hidden', 'true');
   gamePaused = true;
+  input.clear();
   gameRoot.classList.remove('game-active');
   pauseMenu.classList.remove('hidden');
   pauseMenu.setAttribute('aria-hidden', 'false');
@@ -421,9 +459,36 @@ function resumeGame() {
   }
 }
 
+function openChat() {
+  if (!gameStarted || gamePaused || chatOpen) return;
+  chatOpen = true;
+  chatBox.classList.add('chat-open');
+  chatInput.focus();
+}
+
+function closeChat() {
+  if (!chatOpen) return;
+  chatOpen = false;
+  chatBox.classList.remove('chat-open');
+  chatInput.blur();
+}
+
 document.addEventListener('keydown', (event) => {
+  if (event.code === 'Enter' && gameStarted && !gamePaused && !chatOpen) {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    event.preventDefault();
+    openChat();
+    return;
+  }
+  if (event.code === 'Tab' && gameStarted && !gamePaused && !chatOpen) {
+    event.preventDefault();
+    playerList.classList.add('players-visible');
+    playerList.setAttribute('aria-hidden', 'false');
+    renderPlayerList();
+  }
   if (event.code !== 'Escape' || !gameStarted) return;
   event.preventDefault();
+  if (chatOpen) { closeChat(); return; }
   if (!settingsMenu.classList.contains('hidden')) {
     settingsMenu.classList.add('hidden');
     settingsMenu.setAttribute('aria-hidden', 'true');
@@ -434,6 +499,12 @@ document.addEventListener('keydown', (event) => {
   } else {
     showPauseMenu();
     if (document.pointerLockElement) document.exitPointerLock();
+  }
+});
+document.addEventListener('keyup', (event) => {
+  if (event.code === 'Tab') {
+    playerList.classList.remove('players-visible');
+    playerList.setAttribute('aria-hidden', 'true');
   }
 });
 
@@ -451,6 +522,8 @@ document.querySelector('#back-pause-button').addEventListener('click', () => {
   pauseMenu.setAttribute('aria-hidden', 'false');
 });
 document.querySelector('#return-menu-button').addEventListener('click', () => {
+  closeChat();
+  playerList.classList.remove('players-visible');
   gameStarted = false;
   gamePaused = false;
   input.keys.clear();
@@ -502,11 +575,12 @@ playButton.addEventListener('click', async () => {
 chatForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = chatInput.value.trim().slice(0, 120);
-  if (!text) return;
+  if (!text) { closeChat(); return; }
   const now = performance.now();
   if (now - lastChatSentAt < 700) return;
   lastChatSentAt = now;
   chatInput.value = '';
+  closeChat();
   void network.sendChat(text).then((message) => {
     if (!message) appendChat('', 'Chat is offline until Supabase setup is complete.', true);
     else {
@@ -567,7 +641,7 @@ function frame() {
     player.update(dt);
     animateWeapon(weaponModel, dt, player);
     stateSendTimer += dt;
-    if (stateSendTimer >= 0.1) {
+    if (stateSendTimer >= 0.05) {
       stateSendTimer = 0;
       if (network.connected) network.sendState({
         x: player.position.x, y: player.position.y, z: player.position.z,
@@ -618,3 +692,4 @@ addEventListener('resize', () => {
 });
 
 addEventListener('beforeunload', () => { void network.disconnect(); });
+
