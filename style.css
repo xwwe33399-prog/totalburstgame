@@ -168,3 +168,12 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
   #chat { right: 8px; bottom: 60px; width: min(270px, calc(100vw - 16px)); }
 }
 
+/* Keep game-only controls hidden on the menu and while paused. */
+#game:not(.game-active) #hud,
+#game:not(.game-active) #health,
+#game:not(.game-active) #ammo,
+#game:not(.game-active) #leaderboard,
+#game:not(.game-active) #chat { display: none !important; }
+#game.game-active #chat-form { display: none; }
+#game.game-active #chat.chat-open #chat-form { display: flex; }
+
