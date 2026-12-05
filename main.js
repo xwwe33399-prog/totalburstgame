@@ -259,7 +259,7 @@ function mapHitForShot(origin, direction) {
   return { point: hit.point.clone(), normal, distance: hit.distance };
 }
 
-const bulletMarks = [];
+let bulletMarkCount = 0;
 const bulletMarkGeometry = new THREE.CircleGeometry(0.048, 8);
 const bulletMarkMaterial = new THREE.MeshBasicMaterial({
   color: 0x171614, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
@@ -276,16 +276,16 @@ const bulletMarkTransform = new THREE.Object3D();
 function addBulletMark(hit) {
   if (!hit) return;
   const normal = hit.normal.clone().normalize();
-  const index = bulletMarks.length < bulletMarkLimit ? bulletMarks.length : bulletMarks.length % bulletMarkLimit;
+  const index = bulletMarkCount % bulletMarkLimit;
   bulletMarkTransform.position.copy(hit.point).addScaledVector(normal, 0.008);
   bulletMarkTransform.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
   const scale = hit.size ?? 1;
   bulletMarkTransform.scale.set(scale, scale, 1);
   bulletMarkTransform.updateMatrix();
   bulletMarkInstances.setMatrixAt(index, bulletMarkTransform.matrix);
-  bulletMarkInstances.count = Math.min(bulletMarks.length + 1, bulletMarkLimit);
+  bulletMarkCount += 1;
+  bulletMarkInstances.count = Math.min(bulletMarkCount, bulletMarkLimit);
   bulletMarkInstances.instanceMatrix.needsUpdate = true;
-  bulletMarks.push(index);
 }
 
 function restoreBulletMarks(rows) {
