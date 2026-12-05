@@ -39,6 +39,8 @@ export class FirstPersonPlayer {
     this.lastAttacker = null;
     this.lastAttackerName = 'Player';
     this.lastHitWasHeadshot = false;
+    this.isDead = false;
+    this.isAiming = false;
     this.sensitivity = 1;
     this.isMoving = false;
     this.isCrouching = false;
@@ -78,6 +80,7 @@ export class FirstPersonPlayer {
 
   update(dt) {
     if (!this.world) return;
+    if (this.isDead) return;
     if (this.input.consumeViewToggle()) this.setThirdPerson(!this.thirdPerson);
 
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -156,23 +159,34 @@ export class FirstPersonPlayer {
   }
 
   takeDamage(amount, attackerId, headshot = false, attackerName = 'Player') {
-    if (this.health <= 0) return false;
+    if (this.health <= 0 || this.isDead) return false;
     this.health = Math.max(0, this.health - amount);
     this.lastAttacker = attackerId || null;
     this.lastAttackerName = attackerName || 'Player';
     this.lastHitWasHeadshot = Boolean(headshot);
     this.onDamage?.({ amount, headshot: this.lastHitWasHeadshot, attackerId: this.lastAttacker });
     if (this.health === 0) {
+      this.isDead = true;
+      this.isAiming = false;
       this.audio?.playAt('death', this.position, 0.22);
       this.onDeath?.(this.lastAttacker, this.lastHitWasHeadshot, this.lastAttackerName);
-      window.setTimeout(() => {
-        this.position.copy(this.spawn);
-        this.velocityY = 0;
-        this.health = 100;
-      }, 1100);
       return true;
     }
     return false;
+  }
+
+  respawn() {
+    this.position.copy(this.spawn);
+    this.velocityY = 0;
+    this.health = 100;
+    this.isDead = false;
+    this.isAiming = false;
+    this.grounded = true;
+    this.slideTime = 0;
+    this.slideSpeed = 0;
+    this.input.keys.clear();
+    this.updateAvatar(1);
+    this.updateCamera(1);
   }
 
   updateAvatar(alpha) {

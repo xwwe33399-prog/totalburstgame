@@ -11,6 +11,7 @@ export class SupabaseMultiplayer {
     this.username = 'Player';
     this.stats = { kills: 0, deaths: 0 };
     this.connected = false;
+    this.accessToken = null;
   }
 
   async connect(username) {
@@ -19,6 +20,7 @@ export class SupabaseMultiplayer {
     this.client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
     });
+    this.client.auth.onAuthStateChange((_event, session) => { if (session?.access_token) this.accessToken = session.access_token; });
     let { data: { session } } = await this.client.auth.getSession();
     if (!session) {
       const { data, error } = await this.client.auth.signInAnonymously({ options: { data: { username: this.username } } });
@@ -26,6 +28,8 @@ export class SupabaseMultiplayer {
       session = data.session;
     }
     this.userId = session.user.id;
+    this.accessToken = session.access_token;
+    await this.claimUsername(this.username);
 
     const { data: saved, error: statsError } = await this.client.from('player_stats')
       .select('kills,deaths').eq('user_id', this.userId).maybeSingle();
@@ -72,6 +76,13 @@ export class SupabaseMultiplayer {
     return true;
   }
 
+  async claimUsername(username) {
+    const { data, error } = await this.client.rpc('claim_player_username', { requested_username: cleanUsername(username) });
+    if (error) throw error;
+    this.username = cleanUsername(data);
+    return this.username;
+  }
+
   updatePresence() {
     const state = this.channel?.presenceState() ?? {};
     const players = [];
@@ -108,6 +119,37 @@ export class SupabaseMultiplayer {
     })));
   }
 
+  async loadBulletHoles() {
+    if (!this.client) return [];
+    const all = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await this.client.from('map_bullet_holes')
+        .select('id,username,weapon,x,y,z,nx,ny,nz,created_at')
+        .order('created_at', { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (error) throw error;
+      all.push(...(data || []));
+      if (!data || data.length < pageSize || all.length >= 12000) break;
+    }
+    return all.reverse().slice(-12000);
+  }
+
+  async saveBulletHoles(holes, weapon) {
+    if (!this.client || !this.userId || !this.connected || !holes?.length) return;
+    const rows = holes.filter((hole) => [hole.x, hole.y, hole.z, hole.nx, hole.ny, hole.nz].every(Number.isFinite))
+      .map((hole) => ({
+        user_id: this.userId,
+        username: this.username,
+        weapon,
+        x: hole.x, y: hole.y, z: hole.z,
+        nx: hole.nx, ny: hole.ny, nz: hole.nz,
+      }));
+    if (!rows.length) return;
+    const { error } = await this.client.from('map_bullet_holes').insert(rows);
+    if (error) throw error;
+  }
+
   async saveProfile() {
     if (!this.client || !this.userId) return;
     const { error } = await this.client.from('player_stats').upsert({
@@ -121,10 +163,15 @@ export class SupabaseMultiplayer {
 
   async setUsername(username) {
     this.username = cleanUsername(username);
-    if (!this.connected) return;
-    await this.channel.track({ user_id: this.userId, username: this.username });
-    await this.saveProfile();
-    this.updatePresence();
+    if (!this.client || !this.userId) return this.username;
+    await this.claimUsername(this.username);
+    if (this.connected && this.channel) {
+      await this.channel.track({ user_id: this.userId, username: this.username });
+      await this.saveProfile();
+      this.updatePresence();
+      await this.refreshLeaderboard();
+    }
+    return this.username;
   }
 
   sendState(state) {
@@ -165,13 +212,33 @@ export class SupabaseMultiplayer {
     await this.refreshLeaderboard();
   }
 
+  deleteOwnStatsOnExit() {
+    if (!this.userId || !this.accessToken) return Promise.resolve();
+    const url = new URL('/rest/v1/player_stats', SUPABASE_URL);
+    url.searchParams.set('user_id', `eq.${this.userId}`);
+    return fetch(url, {
+      method: 'DELETE',
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${this.accessToken}`,
+        Prefer: 'return=minimal',
+      },
+      keepalive: true,
+    }).then((response) => {
+      if (!response.ok) console.warn('Could not remove the player row on exit:', response.status);
+    }).catch((error) => console.warn('Could not remove the player row on exit:', error));
+  }
+
   async disconnect() {
     const channel = this.channel;
     this.channel = null;
     this.connected = false;
-    if (!channel) return;
-    try { await channel.untrack(); } catch {}
-    try { await this.client?.removeChannel(channel); } catch (error) { console.warn('Lobby cleanup failed:', error); }
+    const untrack = channel ? channel.untrack().catch(() => {}) : Promise.resolve();
+    const removeStats = this.deleteOwnStatsOnExit();
+    await Promise.all([untrack, removeStats]);
+    if (channel) {
+      try { await this.client?.removeChannel(channel); } catch (error) { console.warn('Lobby cleanup failed:', error); }
+    }
   }
 }
 

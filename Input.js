@@ -5,7 +5,9 @@ export class Input {
     this.viewPressed = false;
     this.reloadPressed = false;
     this.slidePressed = false;
+    this.blocked = false;
     addEventListener('keydown', (event) => {
+      if (this.blocked) return;
       if (event.target instanceof HTMLElement && event.target.isContentEditable) return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'Escape'].includes(event.code)) event.preventDefault();
@@ -33,6 +35,8 @@ export class Input {
     this.reloadPressed = false;
     this.slidePressed = false;
   }
+
+  setBlocked(blocked) { this.blocked = Boolean(blocked); if (this.blocked) this.clear(); }
 
   clearJump() { this.jumpPressed = false; }
 }

@@ -4,7 +4,7 @@ import { loadWorld } from './loadWorld.js';
 import { FirstPersonPlayer } from './FirstPersonPlayer.js';
 import { Input } from './Input.js';
 import { loadWeapon, animateWeapon } from './WeaponModel.js';
-import { WeaponSystem } from './WeaponSystem.js';
+import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
 import { RemotePlayers } from './RemotePlayers.js';
@@ -13,7 +13,8 @@ import { RainEffect } from './RainEffect.js';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ab0b4);
 scene.fog = new THREE.Fog(0x9ab0b4, 150, 360);
-scene.add(new THREE.HemisphereLight(0xe4efff, 0x544d3d, 2.0));
+const hemisphere = new THREE.HemisphereLight(0xe4efff, 0x544d3d, 2.0);
+scene.add(hemisphere);
 const sun = new THREE.DirectionalLight(0xffedcf, 2.5);
 sun.position.set(-80, 120, 55);
 sun.castShadow = true;
@@ -26,6 +27,40 @@ sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 320;
 sun.shadow.bias = -0.00015;
 scene.add(sun);
+
+const lightingStops = [
+  { hour: 0, sky: 0x18232e, fog: 0x27343e, sun: 0x647991, hemi: 0.35, direct: 0.08 },
+  { hour: 4, sky: 0x34414b, fog: 0x46525b, sun: 0x956a62, hemi: 0.55, direct: 0.22 },
+  { hour: 6, sky: 0xc98d72, fog: 0xa58172, sun: 0xffb47f, hemi: 1.0, direct: 0.65 },
+  { hour: 8, sky: 0x91adb3, fog: 0x96aeb2, sun: 0xffe6c1, hemi: 1.7, direct: 1.8 },
+  { hour: 12, sky: 0x9ab0b4, fog: 0x9ab0b4, sun: 0xffedcf, hemi: 2.0, direct: 2.5 },
+  { hour: 17, sky: 0xd0a17e, fog: 0xb19178, sun: 0xffcc91, hemi: 1.5, direct: 1.5 },
+  { hour: 19, sky: 0x925c59, fog: 0x715658, sun: 0xef987a, hemi: 0.9, direct: 0.65 },
+  { hour: 21, sky: 0x273542, fog: 0x303b45, sun: 0x75849b, hemi: 0.5, direct: 0.16 },
+  { hour: 24, sky: 0x18232e, fog: 0x27343e, sun: 0x647991, hemi: 0.35, direct: 0.08 },
+].map((stop) => ({ ...stop, skyColor: new THREE.Color(stop.sky), fogColor: new THREE.Color(stop.fog), sunColor: new THREE.Color(stop.sun) }));
+let worldTimeElapsed = 90;
+function updateWorldTime(dt) {
+  worldTimeElapsed = (worldTimeElapsed + dt) % 180;
+  const hour = worldTimeElapsed / 180 * 24;
+  let index = 0;
+  while (index < lightingStops.length - 2 && hour >= lightingStops[index + 1].hour) index += 1;
+  const from = lightingStops[index];
+  const to = lightingStops[index + 1];
+  const blend = THREE.MathUtils.clamp((hour - from.hour) / (to.hour - from.hour), 0, 1);
+  scene.background.copy(from.skyColor).lerp(to.skyColor, blend);
+  scene.fog.color.copy(from.fogColor).lerp(to.fogColor, blend);
+  sun.color.copy(from.sunColor).lerp(to.sunColor, blend);
+  sun.intensity = THREE.MathUtils.lerp(from.direct, to.direct, blend);
+  hemisphere.intensity = THREE.MathUtils.lerp(from.hemi, to.hemi, blend);
+  const solarAngle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
+  sun.position.set(Math.cos(solarAngle) * 80, Math.sin(solarAngle) * 120, 55);
+  const minute = Math.floor((hour % 1) * 60);
+  const h12 = Math.floor(hour) % 12 || 12;
+  const suffix = hour < 12 ? 'AM' : 'PM';
+  if (worldTimeLabel) worldTimeLabel.textContent = `${String(h12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${suffix}`;
+  return { hour, nightFactor: THREE.MathUtils.clamp(0.5 - Math.sin(solarAngle) * 0.5, 0, 1) };
+}
 
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 900);
 scene.add(camera);
@@ -41,6 +76,7 @@ camera.layers.enable(1); // The menu camera can show the local and remote player
 
 const fpsLabel = document.querySelector('#fps');
 const pingLabel = document.querySelector('#ping');
+const worldTimeLabel = document.querySelector('#world-time');
 const healthFill = document.querySelector('.health-fill');
 const onlineCount = document.querySelector('#online-count');
 const chatLog = document.querySelector('#chat-log');
@@ -61,10 +97,17 @@ const hitMarker = document.querySelector('#hit-marker');
 const killBanner = document.querySelector('#kill-banner');
 const killTitle = document.querySelector('#kill-title');
 const killTarget = document.querySelector('#kill-target');
+const deathMenu = document.querySelector('#death-menu');
+const deathKiller = document.querySelector('#death-killer');
+const gunSelector = document.querySelector('#gun-selector');
 const chatMessageIds = new Set();
+const remoteShotAudioAt = new Map();
 let chatHistoryLoaded = false;
-let gamePaused = false;
+let pauseMenuOpen = false;
 let ambientMode = null;
+let ambientUpdateTimer = 0;
+let lastAmbientRainLevel = -1;
+let currentRainIntensity = 0;
 let chatOpen = false;
 let playersPresent = [];
 let leaderboardEntries = [];
@@ -158,7 +201,14 @@ const network = new SupabaseMultiplayer({
   },
 });
 
-const weaponSystem = new WeaponSystem(document.querySelector('#ammo'), audio, () => player.position);
+let selectedWeapon = 'pistol';
+try { selectedWeapon = localStorage.getItem('totalburst.weapon') || 'pistol'; } catch {}
+if (!WEAPONS[selectedWeapon]) selectedWeapon = 'pistol';
+const weaponSystem = new WeaponSystem(document.querySelector('#ammo'), audio, () => player.position, selectedWeapon);
+gunSelector.querySelectorAll('[data-weapon]').forEach((button) => {
+  button.classList.toggle('weapon-selected', button.dataset.weapon === selectedWeapon);
+  button.setAttribute('aria-pressed', String(button.dataset.weapon === selectedWeapon));
+});
 let weaponModel = null;
 let gameStarted = false;
 let world = null;
@@ -168,6 +218,9 @@ let stateSendTimer = 0;
 let lastChatSentAt = 0;
 let lastPingAt = 0;
 let stepForRemoteSound = 'step0';
+let killCam = null;
+let killCamUntil = 0;
+let killCamTimer = 0;
 
 player.onAction = (type, position, yaw, soundKey) => {
   const sound = soundKey || (type === 'step' ? stepForRemoteSound : undefined);
@@ -212,15 +265,37 @@ const bulletMarkMaterial = new THREE.MeshBasicMaterial({
   color: 0x171614, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
   depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
 });
+const bulletMarkLimit = 12000;
+const bulletMarkInstances = new THREE.InstancedMesh(bulletMarkGeometry, bulletMarkMaterial, bulletMarkLimit);
+bulletMarkInstances.count = 0;
+bulletMarkInstances.frustumCulled = false;
+bulletMarkInstances.renderOrder = 2;
+scene.add(bulletMarkInstances);
+const bulletMarkTransform = new THREE.Object3D();
 
 function addBulletMark(hit) {
   if (!hit) return;
-  const mark = new THREE.Mesh(bulletMarkGeometry, bulletMarkMaterial);
-  mark.position.copy(hit.point).addScaledVector(hit.normal, 0.008);
-  mark.lookAt(mark.position.clone().add(hit.normal));
-  scene.add(mark);
-  bulletMarks.push(mark);
-  if (bulletMarks.length > 180) scene.remove(bulletMarks.shift());
+  const normal = hit.normal.clone().normalize();
+  const index = bulletMarks.length < bulletMarkLimit ? bulletMarks.length : bulletMarks.length % bulletMarkLimit;
+  bulletMarkTransform.position.copy(hit.point).addScaledVector(normal, 0.008);
+  bulletMarkTransform.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+  const scale = hit.size ?? 1;
+  bulletMarkTransform.scale.set(scale, scale, 1);
+  bulletMarkTransform.updateMatrix();
+  bulletMarkInstances.setMatrixAt(index, bulletMarkTransform.matrix);
+  bulletMarkInstances.count = Math.min(bulletMarks.length + 1, bulletMarkLimit);
+  bulletMarkInstances.instanceMatrix.needsUpdate = true;
+  bulletMarks.push(index);
+}
+
+function restoreBulletMarks(rows) {
+  for (const row of rows) {
+    addBulletMark({
+      point: new THREE.Vector3(row.x, row.y, row.z),
+      normal: new THREE.Vector3(row.nx, row.ny, row.nz),
+      size: row.weapon === 'shotgun' ? 0.72 : row.weapon === 'minigun' ? 0.78 : 1,
+    });
+  }
 }
 
 function shotHitsLocalPlayer(action, mapHit = null) {
@@ -288,6 +363,83 @@ function showKillBanner(action) {
   showKillBanner.timeoutId = window.setTimeout(() => killBanner.classList.remove('kill-banner-active'), 3600);
 }
 
+let weaponLoadSerial = 0;
+async function selectWeapon(kind) {
+  if (!WEAPONS[kind]) return;
+  selectedWeapon = kind;
+  weaponSystem.setWeapon(kind);
+  try { localStorage.setItem('totalburst.weapon', kind); } catch {}
+  gunSelector.querySelectorAll('[data-weapon]').forEach((button) => {
+    button.classList.toggle('weapon-selected', button.dataset.weapon === kind);
+    button.setAttribute('aria-pressed', String(button.dataset.weapon === kind));
+  });
+  const serial = ++weaponLoadSerial;
+  try {
+    const model = await loadWeapon(camera, kind);
+    if (serial !== weaponLoadSerial) return;
+    weaponModel = model;
+    player.setWeapon(model);
+    model.visible = gameStarted && !player.thirdPerson;
+  } catch (error) {
+    console.error(`Could not load ${kind}:`, error);
+  }
+}
+
+function beginKillCam(killerId, killerName) {
+  killCam = { killerId, killerName: cleanUsername(killerName || 'Player') };
+  killCamUntil = performance.now() + 6500;
+  deathKiller.textContent = `Killed by ${killCam.killerName}`;
+  deathMenu.classList.remove('hidden');
+  deathMenu.setAttribute('aria-hidden', 'false');
+  gameRoot.classList.add('death-cam');
+  input.setBlocked(true);
+  weaponSystem.fireHeld = false;
+  player.isAiming = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  window.clearTimeout(killCamTimer);
+  killCamTimer = window.setTimeout(respawnFromKillCam, 6500);
+}
+
+function updateKillCamCamera(dt) {
+  const targetState = killCam?.killerId ? remotes.get(killCam.killerId) : null;
+  if (!targetState) return;
+  const yaw = targetState.yaw || 0;
+  const target = new THREE.Vector3(targetState.x, targetState.y + 1.15, targetState.z);
+  const desired = new THREE.Vector3(
+    targetState.x + Math.sin(yaw) * 3.2,
+    targetState.y + 2.0,
+    targetState.z + Math.cos(yaw) * 3.2,
+  );
+  camera.position.lerp(desired, 1 - Math.exp(-5 * dt));
+  camera.lookAt(target);
+}
+
+function respawnFromKillCam() {
+  if (!killCam) return;
+  window.clearTimeout(killCamTimer);
+  killCam = null;
+  deathMenu.classList.add('hidden');
+  deathMenu.setAttribute('aria-hidden', 'true');
+  gameRoot.classList.remove('death-cam', 'gun-choice-open');
+  player.respawn();
+  input.setBlocked(false);
+  weaponSystem.fireHeld = false;
+  const request = renderer.domElement.requestPointerLock?.();
+  if (request?.catch) request.catch(() => {});
+}
+
+function leaveDeathCamForMenu() {
+  window.clearTimeout(killCamTimer);
+  killCam = null;
+  player.respawn();
+  gameStarted = false;
+  input.setBlocked(false);
+  gameRoot.classList.remove('game-active', 'death-cam', 'gun-choice-open');
+  deathMenu.classList.add('hidden');
+  menu.classList.remove('menu-hidden');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
 function handleRemoteAction(action) {
   const position = positionFrom(action);
   if (action.type === 'chat-message') {
@@ -299,34 +451,51 @@ function handleRemoteAction(action) {
     return;
   }
   if (action.type === 'shot') {
-    const origin = new THREE.Vector3(action.origin?.x ?? NaN, action.origin?.y ?? NaN, action.origin?.z ?? NaN);
-    const direction = new THREE.Vector3(action.direction?.x ?? NaN, action.direction?.y ?? NaN, action.direction?.z ?? NaN).normalize();
-    if (Number.isFinite(origin.x) && Number.isFinite(direction.x)) {
-      if (action.impact?.point && action.impact?.normal) {
+    let damage = 0;
+    let headshot = false;
+    const pellets = action.pellets?.length ? action.pellets : [{ origin: action.origin, direction: action.direction, impact: action.impact }];
+    const spec = WEAPONS[action.weapon] || WEAPONS.pistol;
+    for (const pellet of pellets) {
+      const originData = pellet.origin || action.origin;
+      const directionData = pellet.direction || action.direction;
+      if (!originData || !directionData) continue;
+      const origin = new THREE.Vector3(originData.x, originData.y, originData.z);
+      const direction = new THREE.Vector3(directionData.x, directionData.y, directionData.z).normalize();
+      if (!Number.isFinite(origin.x) || !Number.isFinite(direction.x)) continue;
+      const impact = pellet.impact;
+      if (impact?.point && impact?.normal) {
         addBulletMark({
-          point: new THREE.Vector3(action.impact.point.x, action.impact.point.y, action.impact.point.z),
-          normal: new THREE.Vector3(action.impact.normal.x, action.impact.normal.y, action.impact.normal.z),
+          point: new THREE.Vector3(impact.point.x, impact.point.y, impact.point.z),
+          normal: new THREE.Vector3(impact.normal.x, impact.normal.y, impact.normal.z),
+          size: action.weapon === 'shotgun' ? 0.72 : action.weapon === 'minigun' ? 0.78 : 1,
         });
-      } else if (!('impact' in action)) {
-        const mapHit = mapHitForShot(origin, direction);
-        const playerHit = action.user_id !== network.userId ? shotHitsLocalPlayer(action, mapHit) : null;
-        const remoteHit = nearestRemotePlayerHit(origin, direction, action.user_id);
-        const nearestPlayerDistance = Math.min(playerHit?.distance ?? Infinity, remoteHit?.distance ?? Infinity);
-        if (mapHit && mapHit.distance < nearestPlayerDistance) addBulletMark(mapHit);
       }
+      const mapHit = mapHitForShot(origin, direction);
+      const playerHit = action.user_id !== network.userId ? shotHitsLocalPlayer({ ...action, origin: originData, direction: directionData }, mapHit) : null;
       if (playerHit) {
-        const damage = playerHit.headshot ? 100 : 34;
-        player.takeDamage(damage, action.user_id, playerHit.headshot, action.username);
-        network.sendAction({
-          type: 'hit', shooter_id: action.user_id, target_id: network.userId,
-          target_name: cleanUsername(usernameInput.value), headshot: playerHit.headshot,
-          position: { x: player.position.x, y: player.position.y + player.currentEyeHeight, z: player.position.z },
-        });
+        damage += playerHit.headshot ? 100 : spec.damage;
+        headshot ||= playerHit.headshot;
       }
+    }
+    if (damage > 0) {
+      player.takeDamage(damage, action.user_id, headshot, action.username);
+      network.sendAction({
+        type: 'hit', shooter_id: action.user_id, target_id: network.userId,
+        target_name: cleanUsername(usernameInput.value), headshot,
+        position: { x: player.position.x, y: player.position.y + player.currentEyeHeight, z: player.position.z },
+      });
     }
   }
   if (position) {
-    if (action.type === 'shot') void audio.playAt('shot', position, 0.055);
+    if (action.type === 'shot') {
+      const now = performance.now();
+      const last = remoteShotAudioAt.get(action.user_id) || 0;
+      if (action.weapon !== 'minigun' || now - last >= 220) {
+        remoteShotAudioAt.set(action.user_id, now);
+        const key = WEAPONS[action.weapon]?.sound || 'shot';
+        void audio.playAt(key, position, action.weapon === 'minigun' ? 0.035 : 0.055, action.weapon === 'minigun' ? 3.2 : 1, action.weapon === 'minigun' ? 0.14 : undefined);
+      }
+    }
     if (action.type === 'reload') void audio.playAt('reload', position, 0.04, 1.2);
     if (action.type === 'step' && action.sound) void audio.playAt(action.sound, position, 0.025);
     if (action.type === 'slide') void audio.playAt('slide', position, 0.035);
@@ -351,27 +520,44 @@ player.onDeath = (killerId, headshot, killerName) => {
     victim_username: cleanUsername(usernameInput.value),
     position: { x: player.position.x, y: player.position.y, z: player.position.z },
   });
+  beginKillCam(killerId, killerName);
 };
 
-weaponSystem.onShot = () => {
-  if (weaponModel) weaponModel.userData.recoil = 1;
+weaponSystem.onShot = (spec) => {
+  if (weaponModel) weaponModel.userData.recoil = spec.recoil;
   camera.updateMatrixWorld();
   const origin = camera.getWorldPosition(new THREE.Vector3());
-  const direction = camera.getWorldDirection(new THREE.Vector3());
-  const mapHit = mapHitForShot(origin, direction);
-  const remoteHit = nearestRemotePlayerHit(origin, direction, network.userId);
-  const impact = mapHit && (!remoteHit || mapHit.distance < remoteHit.distance) ? {
-    point: { x: mapHit.point.x, y: mapHit.point.y, z: mapHit.point.z },
-    normal: { x: mapHit.normal.x, y: mapHit.normal.y, z: mapHit.normal.z },
-  } : null;
-  if (impact) addBulletMark(mapHit);
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  const pellets = [];
+  const savedImpacts = [];
+  for (let i = 0; i < spec.pellets; i += 1) {
+    const x = (Math.random() * 2 - 1) * spec.spread;
+    const y = (Math.random() * 2 - 1) * spec.spread;
+    const direction = forward.clone().addScaledVector(right, x).addScaledVector(up, y).normalize();
+    const mapHit = mapHitForShot(origin, direction);
+    const remoteHit = nearestRemotePlayerHit(origin, direction, network.userId);
+    let impact = null;
+    if (mapHit && (!remoteHit || mapHit.distance < remoteHit.distance)) {
+      impact = {
+        point: { x: mapHit.point.x, y: mapHit.point.y, z: mapHit.point.z },
+        normal: { x: mapHit.normal.x, y: mapHit.normal.y, z: mapHit.normal.z },
+      };
+      const size = spec.id === 'shotgun' ? 0.72 : spec.id === 'minigun' ? 0.78 : 1;
+      addBulletMark({ point: mapHit.point, normal: mapHit.normal, size });
+      savedImpacts.push({ x: mapHit.point.x, y: mapHit.point.y, z: mapHit.point.z, nx: mapHit.normal.x, ny: mapHit.normal.y, nz: mapHit.normal.z });
+    }
+    pellets.push({ origin: { x: origin.x, y: origin.y, z: origin.z }, direction: { x: direction.x, y: direction.y, z: direction.z }, impact });
+  }
   network.sendAction({
     type: 'shot',
+    weapon: spec.id,
+    damage: spec.damage,
+    pellets,
     position: { x: player.position.x, y: player.position.y + player.currentEyeHeight * 0.7, z: player.position.z },
-    origin: { x: origin.x, y: origin.y, z: origin.z },
-    direction: { x: direction.x, y: direction.y, z: direction.z },
-    impact,
   });
+  if (savedImpacts.length) void network.saveBulletHoles(savedImpacts, spec.id).catch((error) => console.warn('Bullet marks could not be saved:', error));
 };
 weaponSystem.onReload = () => network.sendAction({
   type: 'reload',
@@ -379,23 +565,36 @@ weaponSystem.onReload = () => network.sendAction({
 });
 
 renderer.domElement.addEventListener('mousedown', (event) => {
-  if (event.button !== 0 || !gameStarted || gamePaused) return;
+  if (!gameStarted || pauseMenuOpen || player.isDead) return;
+  if (event.button === 2) {
+    event.preventDefault();
+    player.isAiming = true;
+    return;
+  }
+  if (event.button !== 0) return;
   event.preventDefault();
+  weaponSystem.fireHeld = true;
   weaponSystem.shoot();
 });
+document.addEventListener('mouseup', (event) => {
+  if (event.button === 0) weaponSystem.fireHeld = false;
+  if (event.button === 2) player.isAiming = false;
+});
+window.addEventListener('blur', () => { weaponSystem.fireHeld = false; player.isAiming = false; });
 renderer.domElement.addEventListener('click', () => {
-  if (gameStarted && !gamePaused && !controls.isLocked && renderer.domElement.requestPointerLock) {
+  if (gameStarted && !pauseMenuOpen && !controls.isLocked && renderer.domElement.requestPointerLock) {
     const request = renderer.domElement.requestPointerLock();
     if (request?.catch) request.catch(() => {});
   }
 });
 document.addEventListener('pointerlockchange', () => {
   controls.isLocked = document.pointerLockElement === renderer.domElement;
-  document.getElementById('game').classList.toggle('pointer-locked', controls.isLocked);
-  if (gameStarted && !controls.isLocked && !gamePaused) showPauseMenu();
+  gameRoot.classList.toggle('pointer-locked', controls.isLocked);
+  if (!controls.isLocked) { weaponSystem.fireHeld = false; player.isAiming = false; }
+  if (gameStarted && !player.isDead && !controls.isLocked && !pauseMenuOpen) showPauseMenu();
 });
 document.addEventListener('pointermove', (event) => {
-  if (!gamePaused && controls.isLocked) player.look(event.movementX, event.movementY);
+  if (gameStarted && !pauseMenuOpen && controls.isLocked) player.look(event.movementX, event.movementY);
 });
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -409,8 +608,13 @@ usernameInput.addEventListener('change', () => {
   void network.setUsername(usernameInput.value).catch((error) => console.warn(error));
 });
 
-const settings = { sensitivity: 1, master: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1 };
+const settings = { sensitivity: 1, master: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1, fov: 65, fpsCap: 120, performanceMode: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('totalburst.settings') || '{}')); } catch {}
+settings.fov = THREE.MathUtils.clamp(Number(settings.fov) || 65, 50, 100);
+settings.fpsCap = [30, 60, 90, 120, 180, 240, 0].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 120;
+settings.performanceMode = Boolean(settings.performanceMode);
+camera.fov = settings.fov;
+camera.updateProjectionMatrix();
 player.sensitivity = settings.sensitivity;
 audio.setVolume('master', settings.master);
 for (const channel of ['gun', 'ambient', 'footsteps', 'reload']) audio.setVolume(channel, settings[channel]);
@@ -437,13 +641,51 @@ for (const [inputId, key, outputId] of settingBindings) {
   });
 }
 
+const fovControl = document.querySelector('#fov-setting');
+const fovOutput = document.querySelector('#fov-value');
+fovControl.value = String(settings.fov);
+fovOutput.value = `${settings.fov}°`;
+fovControl.addEventListener('input', () => {
+  settings.fov = Number(fovControl.value);
+  camera.fov = settings.fov;
+  camera.updateProjectionMatrix();
+  fovOutput.value = `${settings.fov}°`;
+  try { localStorage.setItem('totalburst.settings', JSON.stringify(settings)); } catch {}
+});
+
+const fpsCapControl = document.querySelector('#fps-cap-setting');
+fpsCapControl.value = String(settings.fpsCap);
+fpsCapControl.addEventListener('change', () => {
+  settings.fpsCap = Number(fpsCapControl.value);
+  try { localStorage.setItem('totalburst.settings', JSON.stringify(settings)); } catch {}
+});
+
+const performanceControl = document.querySelector('#performance-mode-setting');
+performanceControl.checked = settings.performanceMode;
+function applyPerformanceMode() {
+  settings.performanceMode = performanceControl.checked;
+  renderer.shadowMap.enabled = !settings.performanceMode;
+  sun.castShadow = !settings.performanceMode;
+  renderer.setPixelRatio(settings.performanceMode ? 1 : Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  if (settings.performanceMode && settings.fpsCap === 0) {
+    settings.fpsCap = 60;
+    fpsCapControl.value = '60';
+  }
+  lowFpsPeriods = 0;
+  try { localStorage.setItem('totalburst.settings', JSON.stringify(settings)); } catch {}
+}
+performanceControl.addEventListener('change', applyPerformanceMode);
+applyPerformanceMode();
+
 function showPauseMenu() {
   if (!gameStarted) return;
   closeChat();
   playerList.classList.remove('players-visible');
   playerList.setAttribute('aria-hidden', 'true');
-  gamePaused = true;
-  input.clear();
+  pauseMenuOpen = true;
+  input.setBlocked(true);
+  gameRoot.classList.add('pause-open');
   gameRoot.classList.remove('game-active');
   pauseMenu.classList.remove('hidden');
   pauseMenu.setAttribute('aria-hidden', 'false');
@@ -452,13 +694,15 @@ function showPauseMenu() {
 }
 
 function resumeGame() {
-  gamePaused = false;
+  pauseMenuOpen = false;
+  input.setBlocked(false);
+  gameRoot.classList.remove('pause-open');
   pauseMenu.classList.add('hidden');
   settingsMenu.classList.add('hidden');
   pauseMenu.setAttribute('aria-hidden', 'true');
   settingsMenu.setAttribute('aria-hidden', 'true');
   gameRoot.classList.add('game-active');
-  input.keys.clear();
+  input.setBlocked(false);
   if (renderer.domElement.requestPointerLock) {
     const request = renderer.domElement.requestPointerLock();
     if (request?.catch) request.catch(() => {});
@@ -466,7 +710,7 @@ function resumeGame() {
 }
 
 function openChat() {
-  if (!gameStarted || gamePaused || chatOpen) return;
+  if (pauseMenuOpen || chatOpen) return;
   chatOpen = true;
   chatBox.classList.add('chat-open');
   chatInput.focus();
@@ -480,27 +724,33 @@ function closeChat() {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.code === 'Enter' && gameStarted && !gamePaused && !chatOpen) {
+  if (killCam && event.code === 'Space') {
+    event.preventDefault();
+    respawnFromKillCam();
+    return;
+  }
+  if (event.code === 'Enter' && !pauseMenuOpen && !chatOpen) {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     event.preventDefault();
     openChat();
     return;
   }
-  if (event.code === 'Tab' && gameStarted && !gamePaused && !chatOpen) {
+  if (event.code === 'Tab' && gameStarted && !pauseMenuOpen && !chatOpen) {
     event.preventDefault();
     playerList.classList.add('players-visible');
     playerList.setAttribute('aria-hidden', 'false');
     renderPlayerList();
   }
+  if (event.code === 'Escape' && chatOpen) { event.preventDefault(); closeChat(); return; }
+  if (killCam && event.code === 'Escape') { event.preventDefault(); return; }
   if (event.code !== 'Escape' || !gameStarted) return;
   event.preventDefault();
-  if (chatOpen) { closeChat(); return; }
   if (!settingsMenu.classList.contains('hidden')) {
     settingsMenu.classList.add('hidden');
     settingsMenu.setAttribute('aria-hidden', 'true');
     pauseMenu.classList.remove('hidden');
     pauseMenu.setAttribute('aria-hidden', 'false');
-  } else if (gamePaused) {
+  } else if (pauseMenuOpen) {
     resumeGame();
   } else {
     showPauseMenu();
@@ -531,8 +781,9 @@ document.querySelector('#return-menu-button').addEventListener('click', () => {
   closeChat();
   playerList.classList.remove('players-visible');
   gameStarted = false;
-  gamePaused = false;
-  input.keys.clear();
+  pauseMenuOpen = false;
+  input.setBlocked(false);
+  gameRoot.classList.remove('pause-open');
   gameRoot.classList.remove('game-active');
   pauseMenu.classList.add('hidden');
   settingsMenu.classList.add('hidden');
@@ -541,6 +792,19 @@ document.querySelector('#return-menu-button').addEventListener('click', () => {
   ambientMode = null;
   void audio.setAmbientMode(null);
 });
+
+gunSelector.querySelectorAll('[data-weapon]').forEach((button) => {
+  button.addEventListener('click', () => {
+    void audio.resume().then(() => audio.playAt('click', player.position, 0.08));
+    void selectWeapon(button.dataset.weapon).then(() => {
+      gameRoot.classList.remove('gun-choice-open');
+    });
+  });
+});
+document.querySelector('#death-respawn-button').addEventListener('click', respawnFromKillCam);
+document.querySelector('#death-change-gun-button').addEventListener('click', () => gameRoot.classList.add('gun-choice-open'));
+document.querySelector('#death-menu-button').addEventListener('click', leaveDeathCamForMenu);
+document.querySelector('#gun-picker-back').addEventListener('click', () => gameRoot.classList.remove('gun-choice-open'));
 
 const fullscreenButton = document.querySelector('#fullscreen-button');
 function updateFullscreenLabel() {
@@ -556,15 +820,19 @@ fullscreenButton.addEventListener('click', async () => {
 });
 
 playButton.addEventListener('click', async () => {
+  menu.classList.add('menu-hidden');
+  gameStarted = true;
+  pauseMenuOpen = false;
+  gameRoot.classList.remove('pause-open');
+  gameRoot.classList.add('game-active');
+  input.setBlocked(false);
+  const lockRequest = renderer.domElement.requestPointerLock?.();
+  if (lockRequest?.catch) lockRequest.catch(() => {});
   await audio.resume();
   void audio.playAt('click', camera.position, 0.12);
   usernameInput.value = cleanUsername(usernameInput.value);
   try { localStorage.setItem('totalburst.username', usernameInput.value); } catch {}
-  void network.setUsername(usernameInput.value).catch((error) => console.warn(error));
-  menu.classList.add('menu-hidden');
-  gameStarted = true;
-  gamePaused = false;
-  gameRoot.classList.add('game-active');
+  void network.setUsername(usernameInput.value).then((name) => { usernameInput.value = name || usernameInput.value; }).catch((error) => console.warn(error));
   if (world) {
     const indoor = world.isIndoor(player.position.x, player.position.z, player.position.y);
     ambientMode = indoor ? 'indoor' : 'outdoor';
@@ -606,7 +874,9 @@ function updatePingColor() {
 async function connectLobby() {
   try {
     await network.connect(usernameInput.value);
+    usernameInput.value = network.username;
     chatLog.querySelector('.chat-placeholder')?.remove();
+    restoreBulletMarks(await network.loadBulletHoles());
     await network.updatePing();
   } catch (error) {
     console.warn('TOTALBURST lobby is not ready:', error);
@@ -628,8 +898,9 @@ async function loadGameWorld() {
       radius: Math.max(size.x, size.z) * 0.62,
       height: Math.max(size.y * 0.9, 36),
     };
-    weaponModel = await loadWeapon(camera);
+    weaponModel = await loadWeapon(camera, selectedWeapon);
     player.setWeapon(weaponModel);
+    weaponModel.visible = false;
   } catch (error) {
     console.error('Could not load the game world or pistol:', error);
   }
@@ -639,13 +910,16 @@ void loadGameWorld();
 const clock = new THREE.Clock();
 let fpsFrames = 0;
 let fpsTime = 0;
+let lastRenderAt = 0;
+let lowFpsPeriods = 0;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (gameStarted && !gamePaused && input.consumeReload()) weaponSystem.reload();
-  if (gameStarted && !gamePaused) {
+  if (gameStarted && !pauseMenuOpen && !player.isDead && input.consumeReload()) weaponSystem.reload();
+  if (gameStarted) {
     player.update(dt);
     animateWeapon(weaponModel, dt, player);
+    if (!pauseMenuOpen && !player.isDead) weaponSystem.update();
     stateSendTimer += dt;
     if (stateSendTimer >= 0.05) {
       stateSendTimer = 0;
@@ -664,13 +938,28 @@ function frame() {
     camera.lookAt(menuBounds.center.x, menuBounds.center.y + 5, menuBounds.center.z);
   }
   remotes.update(dt);
+  if (killCam) {
+    if (performance.now() >= killCamUntil) respawnFromKillCam();
+    else updateKillCamCamera(dt);
+  } else {
+    const targetFov = settings.fov - (player.isAiming && !player.isDead ? 8 : 0);
+    const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 12, dt);
+    if (Math.abs(nextFov - camera.fov) > 0.01) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
+  }
   const isIndoor = Boolean(world?.isIndoor(player.position.x, player.position.z, player.position.y));
-  rain.update(dt, isIndoor);
-  if (gameStarted && world) {
-    const nextAmbientMode = isIndoor ? 'indoor' : 'outdoor';
-    if (ambientMode !== nextAmbientMode) {
+  const timeState = updateWorldTime(dt);
+  currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor);
+  ambientUpdateTimer += dt;
+  if (gameStarted && ambientUpdateTimer >= 0.25) {
+    ambientUpdateTimer = 0;
+    const nextAmbientMode = currentRainIntensity > 0.04 ? (isIndoor ? 'indoor' : 'outdoor') : null;
+    if (ambientMode !== nextAmbientMode || Math.abs(currentRainIntensity - lastAmbientRainLevel) >= 0.07) {
       ambientMode = nextAmbientMode;
-      void audio.setAmbientMode(ambientMode);
+      lastAmbientRainLevel = currentRainIntensity;
+      void audio.setAmbientMode(ambientMode, currentRainIntensity);
     }
   }
   audio.updateListener();
@@ -679,7 +968,16 @@ function frame() {
   fpsFrames++;
   fpsTime += dt;
   if (fpsTime >= 0.3) {
-    fpsLabel.textContent = `FPS: ${Math.round(fpsFrames / fpsTime)}`;
+    const measuredFps = Math.round(fpsFrames / fpsTime);
+    fpsLabel.textContent = `FPS: ${measuredFps}`;
+    if (settings.performanceMode) {
+      lowFpsPeriods = measuredFps < 55 ? lowFpsPeriods + 1 : 0;
+      if (lowFpsPeriods >= 2 && renderer.getPixelRatio() > 0.68) {
+        renderer.setPixelRatio(Math.max(0.68, renderer.getPixelRatio() - 0.12));
+        renderer.setSize(innerWidth, innerHeight);
+        lowFpsPeriods = 0;
+      }
+    }
     fpsFrames = 0;
     fpsTime = 0;
   }
@@ -687,7 +985,14 @@ function frame() {
     lastPingAt = performance.now();
     void network.updatePing().catch(() => updatePingColor());
   }
-  renderer.render(scene, camera);
+  let fpsCap = Number(settings.fpsCap);
+  if (settings.performanceMode) fpsCap = fpsCap > 0 ? Math.min(fpsCap, 60) : 60;
+  const renderInterval = fpsCap > 0 ? 1000 / fpsCap : 0;
+  const renderNow = performance.now();
+  if (!renderInterval || renderNow - lastRenderAt >= renderInterval) {
+    lastRenderAt = renderNow;
+    renderer.render(scene, camera);
+  }
 }
 frame();
 

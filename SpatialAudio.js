@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 const FILES = {
   shot: '9mm-shot.mp3',
+  shotgun: 'shotgun.mp3',
+  minigun: 'minigun-shots-sound-fx_78bpm.wav',
   reload: 'freesound_community-berretta-9mm-cocking-slower-105410.mp3',
   step0: 'step0.mp3',
   step1: 'step1.mp3',
@@ -44,6 +46,7 @@ export class SpatialAudio {
     this.listenerUp = new THREE.Vector3();
     this.ambientNodes = new Map();
     this.ambientMode = null;
+    this.ambientSetup = null;
   }
 
   async resume() {
@@ -66,32 +69,38 @@ export class SpatialAudio {
     channel.gain.setTargetAtTime(level, this.context.currentTime, 0.04);
   }
 
-  async setAmbientMode(mode) {
+  async setAmbientMode(mode, intensity = 1) {
     this.ambientMode = mode;
+    const rainLevel = THREE.MathUtils.clamp(Number(intensity), 0, 1);
     if (mode && !this.ambientNodes.size) {
-      await this.resume();
-      const names = ['rainOutdoor', 'rainIndoor'];
-      const buffers = await Promise.all(names.map((name) => this.load(name)));
-      names.forEach((name, index) => {
-        const buffer = buffers[index];
-        if (!buffer) return;
-        const source = this.context.createBufferSource();
-        const gain = this.context.createGain();
-        source.buffer = buffer;
-        source.loop = true;
-        gain.gain.value = 0;
-        source.connect(gain);
-        gain.connect(this.channels.ambient);
-        source.start();
-        this.ambientNodes.set(name, { source, gain });
-      });
+      if (!this.ambientSetup) {
+        this.ambientSetup = (async () => {
+          await this.resume();
+          const names = ['rainOutdoor', 'rainIndoor'];
+          const buffers = await Promise.all(names.map((name) => this.load(name)));
+          names.forEach((name, index) => {
+            const buffer = buffers[index];
+            if (!buffer) return;
+            const source = this.context.createBufferSource();
+            const gain = this.context.createGain();
+            source.buffer = buffer;
+            source.loop = true;
+            gain.gain.value = 0;
+            source.connect(gain);
+            gain.connect(this.channels.ambient);
+            source.start();
+            this.ambientNodes.set(name, { source, gain });
+          });
+        })();
+      }
+      await this.ambientSetup;
     }
     const now = this.context.currentTime;
     for (const [name, node] of this.ambientNodes) {
-      const target = mode === 'outdoor' && name === 'rainOutdoor' ? 0.16
+      const base = mode === 'outdoor' && name === 'rainOutdoor' ? 0.16
         : mode === 'indoor' && name === 'rainIndoor' ? 0.09 : 0;
       node.gain.gain.cancelScheduledValues(now);
-      node.gain.gain.setTargetAtTime(target, now, 0.9);
+      node.gain.gain.setTargetAtTime(base * rainLevel, now, 0.8);
     }
   }
 
@@ -146,7 +155,7 @@ export class SpatialAudio {
     }
   }
 
-  async playAt(name, position, volume = 0.2, playbackRate = 1) {
+  async playAt(name, position, volume = 0.2, playbackRate = 1, maxDuration = null) {
     const buffer = this.buffers.get(name) || await this.load(name);
     if (!buffer) return;
     await this.resume();
@@ -180,6 +189,9 @@ export class SpatialAudio {
       gain.disconnect();
     };
     source.start();
+    if (Number.isFinite(maxDuration) && maxDuration > 0) {
+      source.stop(this.context.currentTime + maxDuration);
+    }
   }
 }
 

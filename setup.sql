@@ -17,8 +17,24 @@ create table if not exists public.game_chat (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.map_bullet_holes (
+  id bigint generated always as identity primary key,
+  user_id uuid references auth.users(id) on delete set null,
+  username text not null default 'Player' check (char_length(username) between 1 and 16),
+  weapon text not null default 'pistol' check (weapon in ('pistol', 'shotgun', 'minigun')),
+  x double precision not null check (x between -10000 and 10000),
+  y double precision not null check (y between -10000 and 10000),
+  z double precision not null check (z between -10000 and 10000),
+  nx double precision not null check (nx between -1.001 and 1.001),
+  ny double precision not null check (ny between -1.001 and 1.001),
+  nz double precision not null check (nz between -1.001 and 1.001),
+  created_at timestamptz not null default now()
+);
+
 create index if not exists game_chat_created_at_idx
   on public.game_chat (created_at desc);
+create index if not exists map_bullet_holes_created_at_idx
+  on public.map_bullet_holes (created_at desc, id desc);
 
 alter table public.player_stats enable row level security;
 revoke all on table public.player_stats from anon, authenticated;
@@ -26,6 +42,10 @@ grant select, insert, update on table public.player_stats to authenticated;
 alter table public.game_chat enable row level security;
 revoke all on table public.game_chat from anon, authenticated;
 grant select, insert on table public.game_chat to authenticated;
+alter table public.map_bullet_holes enable row level security;
+revoke all on table public.map_bullet_holes from anon, authenticated;
+grant select on table public.map_bullet_holes to anon, authenticated;
+grant insert on table public.map_bullet_holes to authenticated;
 
 drop policy if exists "Signed-in players can read leaderboard" on public.player_stats;
 create policy "Signed-in players can read leaderboard"
@@ -49,6 +69,15 @@ create policy "Signed-in players can read lobby chat"
 drop policy if exists "Players can post as themselves" on public.game_chat;
 create policy "Players can post as themselves"
   on public.game_chat for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Everyone can view saved map bullet holes" on public.map_bullet_holes;
+create policy "Everyone can view saved map bullet holes"
+  on public.map_bullet_holes for select to anon, authenticated using (true);
+
+drop policy if exists "Players can save their own map bullet holes" on public.map_bullet_holes;
+create policy "Players can save their own map bullet holes"
+  on public.map_bullet_holes for insert to authenticated
   with check ((select auth.uid()) = user_id);
 
 -- Realtime's messages table already has RLS enabled. Keep the public lobby private

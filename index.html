@@ -18,7 +18,7 @@
     <meta name="twitter:image" content="https://xwwe33399-prog.github.io/totalburstgame/discord-preview.png" />
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
-    <link rel="stylesheet" href="./style.css?v=14" />
+    <link rel="stylesheet" href="./style.css?v=15" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -30,6 +30,7 @@
       <div id="hud" aria-hidden="true">
         <div id="fps">FPS: --</div>
         <div id="ping" data-state="offline">PING: --</div>
+        <div id="world-time" aria-label="World time">12:00 PM</div>
         <div id="health"><span>HP</span><div class="health-track"><div class="health-fill"></div></div></div>
         <div id="ammo">AMMO 12/12</div>
       </div>
@@ -62,12 +63,42 @@
           </div>
         </div>
       </section>
+      <aside id="gun-selector" class="gun-selector" aria-label="Choose your weapon">
+        <h2>CHOOSE GUN</h2>
+        <button class="weapon-card" data-weapon="pistol" type="button" aria-pressed="false">
+          <svg class="weapon-art" viewBox="0 0 180 56" aria-hidden="true"><path d="M22 18h84l11 8h28v8h-45l-9-5H72v17H56V33H39l-8-7H22z"/><path d="M116 22h21v3h-21z"/></svg>
+          <strong>PISTOL</strong><span class="weapon-stats">34 body damage ° 12 rounds</span>
+          <span class="weapon-speed normal">NORMAL ° 0.25s</span>
+        </button>
+        <button class="weapon-card" data-weapon="shotgun" type="button" aria-pressed="false">
+          <svg class="weapon-art long-weapon" viewBox="0 0 180 56" aria-hidden="true"><path d="M12 20h103l8 6h39v5h-48l-8-4H80v9H63v-9H36l-9-4H12z"/><path d="M137 19h26v3h-26zM25 25h125v2H25z"/></svg>
+          <strong>SHOTGUN</strong><span class="weapon-stats">14 ° 8 pellets ° 6 shells</span>
+          <span class="weapon-speed slow">SLOW ° 0.80s</span>
+        </button>
+        <button class="weapon-card" data-weapon="minigun" type="button" aria-pressed="false">
+          <svg class="weapon-art" viewBox="0 0 180 56" aria-hidden="true"><path d="M45 17h57l12 7h30v10h-34l-8 7H78v-8H59l-14-6z"/><path d="M114 12h42v3h-42zM119 18h41v3h-41zM122 39h37v3h-37zM112 44h43v3h-43z"/><circle cx="111" cy="29" r="11"/></svg>
+          <strong>MINIGUN</strong><span class="weapon-stats">8 damage ° 120 rounds</span>
+          <span class="weapon-speed fast">FAST ° 0.085s ° HOLD LMB</span>
+        </button>
+        <button id="gun-picker-back" class="gun-picker-back" type="button">BACK</button>
+      </aside>
       <section id="chat" aria-label="Game chat">
         <div id="chat-log" aria-live="polite"><div class="chat-placeholder">Connect to the lobby to chat.</div></div>
         <form id="chat-form">
           <input id="chat-input" type="text" maxlength="120" autocomplete="off" placeholder="Message…" aria-label="Chat message" />
           <button id="chat-send" type="submit">Send</button>
         </form>
+      </section>
+      <section id="death-menu" class="modal hidden" aria-label="Eliminated" aria-hidden="true">
+        <div class="modal-card death-card">
+          <div class="modal-kicker">TOTALBURST TUFF GAME</div>
+          <h2>ELIMINATED</h2>
+          <p id="death-killer">Killed by Player</p>
+          <p class="death-hint">Watching for a few seconds ° press SPACE to respawn</p>
+          <button id="death-respawn-button" class="menu-button" type="button">RESPAWN</button>
+          <button id="death-change-gun-button" class="menu-button secondary" type="button">CHANGE GUN</button>
+          <button id="death-menu-button" class="menu-button secondary" type="button">MAIN MENU</button>
+        </div>
       </section>
       <section id="pause-menu" class="modal hidden" aria-label="Pause menu" aria-hidden="true">
         <div class="modal-card">
@@ -88,12 +119,15 @@
           <label class="setting-row"><span>Ambient rain <output id="ambient-volume-value">45%</output></span><input id="ambient-volume-setting" type="range" min="0" max="1" step="0.05" value="0.45"></label>
           <label class="setting-row"><span>Footsteps and slide <output id="footsteps-volume-value">100%</output></span><input id="footsteps-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
           <label class="setting-row"><span>Reload sound <output id="reload-volume-value">100%</output></span><input id="reload-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+          <label class="setting-row"><span>Field of view <output id="fov-value">65°</output></span><input id="fov-setting" type="range" min="50" max="100" step="1" value="65"></label>
+          <label class="setting-row"><span>FPS cap</span><select id="fps-cap-setting"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120" selected>120 FPS</option><option value="180">180 FPS</option><option value="240">240 FPS</option><option value="0">Unlimited</option></select></label>
+          <label class="setting-toggle"><span>Performance mode</span><input id="performance-mode-setting" type="checkbox"><small>Turns off shadows and lowers render resolution when needed.</small></label>
           <button id="fullscreen-button" class="menu-button secondary" type="button">ENTER FULLSCREEN</button>
           <button id="back-pause-button" class="menu-button" type="button">BACK</button>
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=14"></script>
+    <script type="module" src="./main.js?v=15"></script>
   </body>
 </html>
 
