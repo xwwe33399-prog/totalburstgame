@@ -12,11 +12,14 @@ export class WeaponSystem {
     this.lastShotAt = -Infinity;
     this.reloading = false;
     this.fireHeld = false;
+    this.reloadTimer = 0;
     this.setWeapon(kind);
   }
 
   setWeapon(kind) {
     if (!WEAPONS[kind]) return false;
+    window.clearTimeout(this.reloadTimer);
+    this.reloadTimer = 0;
     this.kind = kind;
     this.spec = WEAPONS[kind];
     this.ammo = this.spec.magazine;
@@ -51,9 +54,10 @@ export class WeaponSystem {
     this.updateLabel();
     this.audio?.playAt('reload', this.getPosition(), 0.16, 1.2);
     this.onReload?.();
-    window.setTimeout(() => {
+    this.reloadTimer = window.setTimeout(() => {
       this.ammo = this.spec.magazine;
       this.reloading = false;
+      this.reloadTimer = 0;
       this.updateLabel();
     }, this.spec.reloadMs);
   }
