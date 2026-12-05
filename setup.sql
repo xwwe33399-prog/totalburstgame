@@ -98,3 +98,4 @@ drop trigger if exists touch_player_stats_updated_at on public.player_stats;
 create trigger touch_player_stats_updated_at
   before update on public.player_stats
   for each row execute function public.touch_player_stats_updated_at();
+
