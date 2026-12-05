@@ -32,3 +32,4 @@ The SQL gives authenticated players access to their own stats and lets signed-in
 ## GitHub Pages
 
 Upload this folder's contents to a repository root and select **Settings → Pages → Deploy from a branch → main → /(root)**. The site uses Three.js and Supabase's JavaScript client from CDNs, so players need an internet connection.
+
