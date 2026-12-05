@@ -26,5 +26,14 @@ export class Input {
   consumeViewToggle() { const pressed = this.viewPressed; this.viewPressed = false; return pressed; }
   consumeReload() { const pressed = this.reloadPressed; this.reloadPressed = false; return pressed; }
   consumeSlide() { const pressed = this.slidePressed; this.slidePressed = false; return pressed; }
+  clear() {
+    this.keys.clear();
+    this.jumpPressed = false;
+    this.viewPressed = false;
+    this.reloadPressed = false;
+    this.slidePressed = false;
+  }
+
   clearJump() { this.jumpPressed = false; }
 }
+
