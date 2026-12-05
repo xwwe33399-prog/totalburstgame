@@ -391,10 +391,11 @@ renderer.domElement.addEventListener('click', () => {
 });
 document.addEventListener('pointerlockchange', () => {
   controls.isLocked = document.pointerLockElement === renderer.domElement;
+  document.getElementById('game').classList.toggle('pointer-locked', controls.isLocked);
   if (gameStarted && !controls.isLocked && !gamePaused) showPauseMenu();
 });
 document.addEventListener('pointermove', (event) => {
-  if (!gamePaused && (controls.isLocked || renderer.domElement.matches(':hover'))) player.look(event.movementX, event.movementY);
+  if (!gamePaused && controls.isLocked) player.look(event.movementX, event.movementY);
 });
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
