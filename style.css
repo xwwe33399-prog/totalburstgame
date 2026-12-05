@@ -88,9 +88,83 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
   #health { left: 12px; bottom: 14px; }
   .modal-card { padding: 18px; }
 }
+
+/* Flat, quiet game HUD. */
+#view canvas { cursor: default; }
+#game.game-active #view canvas { cursor: none; }
+#hud, #leaderboard, #chat { display: none; }
+#game.game-active #hud, #game.game-active #leaderboard, #game.game-active #chat { display: block; }
+#leaderboard {
+  top: 28px;
+  right: 24px;
+  width: 250px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  text-shadow: 0 1px 3px #000b;
+}
+.leaderboard-title { margin-bottom: 8px; font-size: 15px; letter-spacing: .04em; }
+.leaderboard-head, .leaderboard-row { grid-template-columns: minmax(0, 1fr) 54px 58px; gap: 8px; }
+.leaderboard-head { border: 0; padding-bottom: 4px; color: #d7dce1; font-size: 10px; }
+.leaderboard-head span:not(:first-child) { text-align: right; }
+.leaderboard-row { padding-top: 5px; font-size: 14px; font-weight: 600; }
+.leaderboard-empty { color: #e4e9ed; }
+#chat {
+  left: 8px;
+  right: auto;
+  bottom: 24px;
+  width: min(490px, calc(100vw - 24px));
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-shadow: 0 1px 3px #000d;
+}
+#chat-log { height: auto; max-height: 180px; overflow: hidden; gap: 2px; color: #fff; }
+.chat-message { font-size: 14px; line-height: 1.15; }
+.chat-name { color: #fff; }
+.chat-placeholder { color: #fff; }
+#chat-form { display: none; margin-top: 5px; }
+#chat.chat-open #chat-form { display: flex; }
+#chat-input { flex: 1; padding: 5px 7px; color: #fff; background: #1013168c; border: 0; border-radius: 0; }
+#chat-input::placeholder { color: #d0d0d0; }
+#chat-send { display: none; }
+#player-list {
+  display: none;
+  position: fixed;
+  z-index: 8;
+  inset: 12% 18% auto;
+  max-height: 76vh;
+  overflow: auto;
+  padding: 18px 22px;
+  color: #fff;
+  background: #101316b8;
+  text-shadow: 0 1px 3px #000;
+}
+#player-list.players-visible { display: block; }
+#player-list h2 { margin: 0 0 10px; font-size: 17px; letter-spacing: .08em; }
+#player-list-items { display: grid; grid-template-columns: 1fr; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.player-list-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; }
+.menu-card { position: relative; display: block; width: min(390px, calc(100vw - 42px)); margin-left: min(220px, 17vw); padding: 25px; border-radius: 2px; background: #172330de; border: 0; box-shadow: none; }
+.menu-portrait { position: absolute; left: -235px; top: 50%; width: 210px; height: 280px; object-fit: contain; transform: translateY(-50%); animation: menu-portrait-spin 8s linear infinite; }
+.menu-copy { min-width: 0; }
+@keyframes menu-portrait-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
+#play-button, #chat-send, .menu-button { border-radius: 2px; box-shadow: none; }
+#play-button { background: #587d9b; border-color: #9aabba; }
+.menu-button, .menu-button.secondary { background: #39434a; border-color: #858f95; }
+.modal-card { border-radius: 2px; box-shadow: none; }
+@media (max-width: 650px) {
+  .menu-card { width: min(340px, calc(100vw - 32px)); margin-left: 100px; padding: 20px; }
+  .menu-portrait { left: -105px; width: 115px; height: 180px; }
+  #leaderboard { right: 12px; width: 190px; }
+  #player-list { inset: 10% 6% auto; }
+}
 @media (max-width: 650px) {
   .menu-card { grid-template-columns: 72px minmax(180px, 1fr); gap: 14px; padding: 18px; }
   .menu-portrait { width: 72px; height: 116px; }
   #leaderboard { width: 180px; }
   #chat { right: 8px; bottom: 60px; width: min(270px, calc(100vw - 16px)); }
 }
+
