@@ -46,3 +46,4 @@ export class WeaponSystem {
     this.label.textContent = this.reloading ? 'Reloading...' : `AMMO ${this.ammo}/${MAGAZINE_SIZE}`;
   }
 }
+
