@@ -67,6 +67,7 @@ let gamePaused = false;
 let ambientMode = null;
 let chatOpen = false;
 let playersPresent = [];
+let leaderboardEntries = [];
 
 try { usernameInput.value = localStorage.getItem('totalburst.username') || 'Player'; } catch {}
 
@@ -96,16 +97,19 @@ function renderChatHistory(messages) {
   for (const message of messages) appendChat(message.username, message.text, false, message.id);
 }
 
-function renderLeaderboard(entries) {
+function renderLeaderboard(entries = leaderboardEntries) {
+  leaderboardEntries = entries;
+  const onlineIds = new Set(playersPresent.map((person) => person.id));
+  const visibleEntries = leaderboardEntries.filter((entry) => onlineIds.has(entry.user_id));
   leaderboardList.replaceChildren();
-  if (!entries.length) {
+  if (!visibleEntries.length) {
     const empty = document.createElement('li');
     empty.className = 'leaderboard-empty';
-    empty.textContent = 'No scores yet';
+    empty.textContent = playersPresent.length ? 'No scores yet' : 'Waiting for players';
     leaderboardList.appendChild(empty);
     return;
   }
-  for (const entry of entries) {
+  for (const entry of visibleEntries) {
     const row = document.createElement('li');
     row.className = 'leaderboard-row';
     for (const value of [cleanUsername(entry.username), String(entry.kills ?? 0), String(entry.deaths ?? 0)]) {
@@ -138,6 +142,7 @@ const network = new SupabaseMultiplayer({
     playersPresent = players;
     renderPlayerList(players);
     onlineCount.textContent = `Players online: ${players.length}`;
+    renderLeaderboard();
     remotes.setPresent(new Set(players.map((item) => item.id).filter((id) => id !== network.userId)));
   },
   onPlayerState: (state) => {
@@ -691,5 +696,12 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-addEventListener('beforeunload', () => { void network.disconnect(); });
+let lobbyDisconnectStarted = false;
+function leaveLobby() {
+  if (lobbyDisconnectStarted) return;
+  lobbyDisconnectStarted = true;
+  void network.disconnect();
+}
+addEventListener('pagehide', leaveLobby, { once: true });
+addEventListener('beforeunload', leaveLobby, { once: true });
 
