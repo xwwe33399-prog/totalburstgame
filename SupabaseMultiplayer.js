@@ -166,8 +166,12 @@ export class SupabaseMultiplayer {
   }
 
   async disconnect() {
+    const channel = this.channel;
+    this.channel = null;
     this.connected = false;
-    if (this.channel) await this.client.removeChannel(this.channel);
+    if (!channel) return;
+    try { await channel.untrack(); } catch {}
+    try { await this.client?.removeChannel(channel); } catch (error) { console.warn('Lobby cleanup failed:', error); }
   }
 }
 
