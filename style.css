@@ -91,7 +91,7 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 
 /* Flat, quiet game HUD. */
 #view canvas { cursor: default; }
-#game.game-active #view canvas { cursor: none; }
+#game.pointer-locked #view canvas { cursor: none; }
 #hud, #leaderboard, #chat { display: none; }
 #game.game-active #hud, #game.game-active #leaderboard, #game.game-active #chat { display: block; }
 #leaderboard {
