@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101619" />
+    <title>TOTALBURST TUFF GAME</title>
+    <link rel="icon" type="image/png" href="./player.png" />
+    <link rel="stylesheet" href="./style.css?v=12" />
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+    </script>
+  </head>
+  <body>
+    <main id="game" aria-label="TOTALBURST TUFF GAME">
+      <div id="view"></div>
+      <div id="crosshair" aria-hidden="true"></div>
+      <div id="hud" aria-hidden="true">
+        <div id="fps">FPS: --</div>
+        <div id="ping" data-state="offline">PING: --</div>
+        <div id="health"><span>HP</span><div class="health-track"><div class="health-fill"></div></div></div>
+        <div id="ammo">AMMO 12/12</div>
+      </div>
+      <div id="damage-flash" aria-hidden="true"></div>
+      <div id="hit-marker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div id="kill-banner" aria-live="polite" aria-atomic="true">
+        <strong id="kill-title"></strong>
+        <span id="kill-target"></span>
+      </div>
+      <section id="leaderboard" aria-label="Leaderboard">
+        <div class="leaderboard-title">LEADERBOARD</div>
+        <div class="leaderboard-head"><span>PLAYER</span><span>K</span><span>D</span></div>
+        <ol id="leaderboard-list"><li class="leaderboard-empty">Waiting for players</li></ol>
+      </section>
+      <section id="start-menu" aria-label="Game menu">
+        <div class="menu-card">
+          <img class="menu-portrait" src="./player.png" alt="" />
+          <div class="menu-copy">
+            <div class="menu-kicker">INDUSTRIAL ZONE</div>
+            <h1>TOTALBURST</h1>
+            <p class="menu-subtitle">TUFF GAME</p>
+            <button id="play-button" type="button">PLAY</button>
+            <label class="username-label" for="username">USERNAME</label>
+            <input id="username" type="text" maxlength="16" autocomplete="nickname" value="Player" />
+            <div id="online-count">Players online: Connecting…</div>
+          </div>
+        </div>
+      </section>
+      <section id="chat" aria-label="Game chat">
+        <div id="chat-log" aria-live="polite"><div class="chat-placeholder">Connect to the lobby to chat.</div></div>
+        <form id="chat-form">
+          <input id="chat-input" type="text" maxlength="120" autocomplete="off" placeholder="Message…" aria-label="Chat message" />
+          <button id="chat-send" type="submit">Send</button>
+        </form>
+      </section>
+      <section id="pause-menu" class="modal hidden" aria-label="Pause menu" aria-hidden="true">
+        <div class="modal-card">
+          <div class="modal-kicker">TOTALBURST TUFF GAME</div>
+          <h2>PAUSED</h2>
+          <button id="resume-button" class="menu-button" type="button">RESUME</button>
+          <button id="open-settings-button" class="menu-button secondary" type="button">SETTINGS</button>
+          <button id="return-menu-button" class="menu-button secondary" type="button">MAIN MENU</button>
+        </div>
+      </section>
+      <section id="settings-menu" class="modal hidden" aria-label="Game settings" aria-hidden="true">
+        <div class="modal-card settings-card">
+          <div class="modal-kicker">PREFERENCES</div>
+          <h2>SETTINGS</h2>
+          <label class="setting-row"><span>Mouse sensitivity <output id="sensitivity-value">1.0x</output></span><input id="sensitivity-setting" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+          <label class="setting-row"><span>Master volume <output id="master-volume-value">65%</output></span><input id="master-volume-setting" type="range" min="0" max="1" step="0.05" value="0.65"></label>
+          <label class="setting-row"><span>Gun sounds <output id="gun-volume-value">100%</output></span><input id="gun-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+          <label class="setting-row"><span>Ambient rain <output id="ambient-volume-value">45%</output></span><input id="ambient-volume-setting" type="range" min="0" max="1" step="0.05" value="0.45"></label>
+          <label class="setting-row"><span>Footsteps and slide <output id="footsteps-volume-value">100%</output></span><input id="footsteps-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+          <label class="setting-row"><span>Reload sound <output id="reload-volume-value">100%</output></span><input id="reload-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+          <button id="fullscreen-button" class="menu-button secondary" type="button">ENTER FULLSCREEN</button>
+          <button id="back-pause-button" class="menu-button" type="button">BACK</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./main.js?v=12"></script>
+  </body>
+</html>

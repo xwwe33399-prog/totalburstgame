@@ -1,0 +1,96 @@
+* { box-sizing: border-box; }
+html, body, #game, #view { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #fff; }
+#view canvas { display: block; width: 100%; height: 100%; cursor: none; }
+#hud { position: fixed; inset: 14px auto auto 16px; z-index: 2; color: #fff; text-shadow: 0 1px 3px #000b; pointer-events: none; user-select: none; }
+#fps, #ping { font-size: 18px; line-height: 1.25; font-weight: 500; }
+#ping { color: #d7dce1; }
+#ping[data-state="good"] { color: #91cf9a; }
+#ping[data-state="warn"] { color: #e7c56e; }
+#ping[data-state="bad"] { color: #e67e78; }
+#health { position: fixed; left: 16px; bottom: 18px; display: flex; align-items: center; gap: 9px; color: #fff; font-size: 15px; font-weight: 600; }
+.health-track { width: 176px; height: 12px; border: 1px solid #fff9; background: #191d1dcc; }
+.health-fill { width: 100%; height: 100%; background: #8dbb8b; transition: width 180ms ease, background-color 180ms ease; }
+#ammo { position: fixed; right: 24px; bottom: 20px; color: #fff; font-size: 30px; line-height: 1; font-weight: 600; letter-spacing: .02em; text-shadow: 0 1px 3px #000b; }
+#leaderboard { position: fixed; z-index: 2; top: 16px; right: 16px; width: 220px; padding: 12px 14px; background: #15202bcc; border: 1px solid #ffffff24; border-radius: 6px; color: #e9edf0; font-size: 13px; }
+.leaderboard-title { margin-bottom: 10px; font-size: 14px; font-weight: 700; letter-spacing: .08em; }
+.leaderboard-head, .leaderboard-row { display: grid; grid-template-columns: 1fr 30px 30px; gap: 4px; align-items: center; }
+.leaderboard-head { padding-bottom: 5px; border-bottom: 1px solid #ffffff24; color: #aeb8c2; font-size: 11px; }
+.leaderboard-head span:not(:first-child), .leaderboard-row span:not(:first-child) { text-align: right; }
+#leaderboard-list { margin: 0; padding: 0; list-style: none; }
+.leaderboard-row { padding-top: 6px; overflow: hidden; }
+.leaderboard-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leaderboard-empty { padding-top: 8px; color: #aeb8c2; }
+#chat { position: fixed; z-index: 2; right: 16px; bottom: 68px; width: min(320px, calc(100vw - 32px)); padding: 10px; background: #14202bc9; border: 1px solid #ffffff22; border-radius: 6px; }
+#chat-log { height: 126px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.25; color: #e9edf0; }
+.chat-message { overflow-wrap: anywhere; }
+.chat-name { color: #a8c6e2; font-weight: 700; }
+.chat-placeholder { color: #aeb8c2; }
+#chat-form { display: flex; gap: 6px; margin-top: 8px; }
+#chat-input, #username { min-width: 0; border: 1px solid #667585; border-radius: 4px; background: #0e151d; color: #fff; outline: none; }
+#chat-input:focus, #username:focus { border-color: #93b3d0; }
+#chat-input { flex: 1; padding: 8px; }
+#chat-send { border: 0; border-radius: 4px; padding: 0 12px; background: #527b9f; color: white; font-weight: 700; cursor: pointer; }
+#chat-send:hover { background: #6289ac; }
+#start-menu { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; }
+#start-menu.menu-hidden { display: none; }
+.menu-card { pointer-events: auto; display: grid; grid-template-columns: 112px minmax(210px, 280px); column-gap: 22px; align-items: center; width: min(470px, calc(100vw - 28px)); padding: 24px; border: 1px solid #d5e0eb38; border-radius: 8px; background: #172330ed; box-shadow: 0 16px 40px #0004; }
+.menu-portrait { grid-column: 1; grid-row: 1; width: 112px; height: 144px; object-fit: contain; }
+.menu-copy { grid-column: 2; grid-row: 1; min-width: 0; }
+.menu-kicker { color: #aebdca; font-size: 10px; font-weight: 700; letter-spacing: .16em; }
+.menu-card h1 { margin: 5px 0 0; font-size: 27px; line-height: 1.1; letter-spacing: .02em; }
+.menu-subtitle { margin: 2px 0 12px; color: #b7c1ca; font-size: 12px; letter-spacing: .18em; }
+#play-button { width: 100%; border: 1px solid #8daec8; border-radius: 4px; padding: 11px 16px; background: #527b9f; color: white; font-size: 16px; font-weight: 700; letter-spacing: .08em; cursor: pointer; }
+#play-button:hover { background: #6289ac; }
+.username-label { display: block; margin: 13px 0 5px; color: #c4cdd5; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+#username { width: 100%; padding: 8px; }
+#online-count { margin-top: 10px; color: #b7c1ca; font-size: 12px; }
+#game { position: relative; }
+#crosshair { position: fixed; z-index: 3; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); opacity: .8; pointer-events: none; }
+#crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 1px 2px #000b; }
+#crosshair::before { left: 6px; top: 1px; width: 2px; height: 12px; }
+#crosshair::after { left: 1px; top: 6px; width: 12px; height: 2px; }
+#game:not(.game-active) #crosshair, #game:not(.game-active) #hit-marker { display: none; }
+#hit-marker { position: fixed; z-index: 5; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%) rotate(45deg); opacity: 0; pointer-events: none; }
+#hit-marker.hit-marker-active { animation: hit-marker-pop 220ms ease-out; opacity: 1; }
+#hit-marker i { position: absolute; width: 2px; height: 8px; background: #fff; box-shadow: 0 1px 2px #000b; }
+#hit-marker i:nth-child(1) { left: 5px; top: 5px; }
+#hit-marker i:nth-child(2) { right: 5px; top: 5px; }
+#hit-marker i:nth-child(3) { left: 5px; bottom: 5px; }
+#hit-marker i:nth-child(4) { right: 5px; bottom: 5px; }
+#hit-marker[data-headshot="true"] i { background: #efc17d; }
+@keyframes hit-marker-pop { from { transform: translate(-50%, -50%) rotate(45deg) scale(1.7); } to { transform: translate(-50%, -50%) rotate(45deg) scale(1); } }
+#damage-flash { position: fixed; z-index: 6; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 38%, #a51016a8 100%); }
+#damage-flash.damage-active { animation: damage-fade 420ms ease-out; }
+@keyframes damage-fade { 0% { opacity: .86; } 100% { opacity: 0; } }
+#kill-banner { position: fixed; z-index: 6; left: 50%; top: 23%; display: grid; gap: 5px; text-align: center; transform: translate(-50%, -8px); opacity: 0; pointer-events: none; text-shadow: 0 2px 6px #000d; transition: opacity 180ms ease, transform 180ms ease; }
+#kill-banner.kill-banner-active { opacity: 1; transform: translate(-50%, 0); }
+#kill-title { color: #fff; font-size: clamp(22px, 3vw, 36px); letter-spacing: .09em; }
+#kill-banner[data-headshot="true"] #kill-title { color: #f0c482; }
+#kill-target { color: #e4e9ed; font-size: 16px; }
+.modal { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 18px; background: #070b10a8; }
+.modal.hidden { display: none; }
+.modal-card { display: grid; gap: 10px; width: min(340px, calc(100vw - 32px)); padding: 24px; color: #eef2f5; background: #172330f5; border: 1px solid #d5e0eb3b; border-radius: 8px; box-shadow: 0 18px 48px #0006; }
+.modal-kicker { color: #aebdca; font-size: 10px; font-weight: 700; letter-spacing: .16em; }
+.modal-card h2 { margin: 0 0 7px; font-size: 25px; letter-spacing: .05em; }
+.menu-button { width: 100%; border: 1px solid #8daec8; border-radius: 4px; padding: 10px 14px; background: #527b9f; color: white; font-size: 14px; font-weight: 700; letter-spacing: .05em; cursor: pointer; }
+.menu-button:hover { background: #6289ac; }
+.menu-button.secondary { border-color: #697887; background: #263441; }
+.menu-button.secondary:hover { background: #354656; }
+.settings-card { width: min(440px, calc(100vw - 32px)); }
+.setting-row { display: grid; gap: 5px; color: #d7dfe6; font-size: 13px; }
+.setting-row span { display: flex; justify-content: space-between; gap: 12px; }
+.setting-row output { color: #aebdca; font-variant-numeric: tabular-nums; }
+.setting-row input[type="range"] { width: 100%; accent-color: #7699b6; }
+#fullscreen-button { margin-top: 5px; }
+@media (max-width: 650px) {
+  #ammo { right: 14px; bottom: 14px; font-size: 24px; }
+  #health { left: 12px; bottom: 14px; }
+  .modal-card { padding: 18px; }
+}
+@media (max-width: 650px) {
+  .menu-card { grid-template-columns: 72px minmax(180px, 1fr); gap: 14px; padding: 18px; }
+  .menu-portrait { width: 72px; height: 116px; }
+  #leaderboard { width: 180px; }
+  #chat { right: 8px; bottom: 60px; width: min(270px, calc(100vw - 16px)); }
+}
