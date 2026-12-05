@@ -36,3 +36,4 @@ export function animateWeapon(weapon, dt, player) {
   weapon.rotation.y = data.baseRotationY + sway * 0.008;
   weapon.rotation.x = -data.recoil * 0.045;
 }
+
