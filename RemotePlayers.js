@@ -13,14 +13,18 @@ export class RemotePlayers {
     if (!remote) {
       const material = new THREE.SpriteMaterial({ map: this.avatarTexture, transparent: true });
       const sprite = new THREE.Sprite(material);
-      sprite.layers.set(1);
+      sprite.layers.set(0);
       sprite.scale.set(1.6, 2.1, 1);
       this.scene.add(sprite);
-      remote = { sprite, state: null, target: new THREE.Vector3() };
+      remote = { sprite, state: null, target: new THREE.Vector3(), samples: [] };
       this.players.set(state.user_id, remote);
     }
     remote.state = state;
-    remote.target.set(state.x, state.y + (state.crouching ? 0.7 : 1.05), state.z);
+    const receivedAt = performance.now();
+    remote.samples.push({ receivedAt, x: state.x, y: state.y, z: state.z, crouching: Boolean(state.crouching || state.sliding) });
+    if (remote.samples.length > 12) remote.samples.shift();
+    const height = state.crouching || state.sliding ? 1.35 : 2.1;
+    remote.target.set(state.x, state.y + height * 0.5, state.z);
   }
 
   setPresent(ids) {
@@ -34,13 +38,52 @@ export class RemotePlayers {
   }
 
   update(delta) {
-    const alpha = 1 - Math.exp(-12 * delta);
+    const now = performance.now();
+    const renderAt = now - 85;
     for (const remote of this.players.values()) {
+      const samples = remote.samples;
+      if (!samples.length) continue;
+      let before = samples[0];
+      let after = null;
+      for (let index = 1; index < samples.length; index += 1) {
+        if (samples[index].receivedAt >= renderAt) {
+          after = samples[index];
+          before = samples[index - 1];
+          break;
+        }
+        before = samples[index];
+      }
+      let x = before.x, y = before.y, z = before.z;
+      let crouching = before.crouching;
+      if (after && after.receivedAt > before.receivedAt) {
+        const t = THREE.MathUtils.clamp((renderAt - before.receivedAt) / (after.receivedAt - before.receivedAt), 0, 1);
+        x = THREE.MathUtils.lerp(before.x, after.x, t);
+        y = THREE.MathUtils.lerp(before.y, after.y, t);
+        z = THREE.MathUtils.lerp(before.z, after.z, t);
+        crouching = t < 0.5 ? before.crouching : after.crouching;
+      } else if (samples.length > 1 && renderAt > before.receivedAt) {
+        const previous = samples[Math.max(0, samples.indexOf(before) - 1)];
+        const elapsed = Math.min((renderAt - before.receivedAt) / 1000, 0.08);
+        const span = Math.max((before.receivedAt - previous.receivedAt) / 1000, 0.001);
+        x += ((before.x - previous.x) / span) * elapsed;
+        y += ((before.y - previous.y) / span) * elapsed;
+        z += ((before.z - previous.z) / span) * elapsed;
+      }
+      const height = crouching ? 1.35 : 2.1;
+      remote.target.set(x, y + height * 0.5, z);
+      const alpha = 1 - Math.exp(-24 * Math.min(delta, 0.05));
       remote.sprite.position.lerp(remote.target, alpha);
-      const targetHeight = remote.state?.crouching ? 1.35 : 2.1;
-      remote.sprite.scale.y += (targetHeight - remote.sprite.scale.y) * alpha;
+      remote.sprite.scale.y = THREE.MathUtils.damp(remote.sprite.scale.y, height, 24, Math.min(delta, 0.05));
     }
   }
 
-  values() { return [...this.players.values()].map((remote) => remote.state); }
+  values() {
+    return [...this.players.values()].map((remote) => ({
+      ...remote.state,
+      x: remote.sprite.position.x,
+      y: remote.sprite.position.y - remote.sprite.scale.y * 0.5,
+      z: remote.sprite.position.z,
+    }));
+  }
 }
+
