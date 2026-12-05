@@ -12,3 +12,4 @@ export function createRenderer(container) {
   container.appendChild(renderer.domElement);
   return renderer;
 }
+
