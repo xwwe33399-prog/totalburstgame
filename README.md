@@ -21,13 +21,16 @@ The project URL and publishable key are already in `config.js`. The browser does
 
 The SQL gives authenticated players access to their own stats and lets signed-in players read the leaderboard. Kills/deaths are prototype client reports and are not cheat-proof; a production competitive game would validate them server-side.
 
+`setup.sql` also creates `public.map_bullet_holes`. New bullet impacts are broadcast live and saved there, so they remain on the map across refreshes and when the lobby is empty. The table allows public reads and signed-in inserts; players cannot edit or delete saved marks.
+
 ## Audio and player feedback
 
 - 3D HRTF audio positions footsteps, slides, shots, reloads, and UI sounds around the listener. Remote sounds use a quieter mix. Rain audio crossfades between outdoor and indoor loops.
 - Walking cycles through `step0.mp3` to `step3.mp3`; crouching is slower and silent; Shift starts a short slide.
+- Choose the pistol, shotgun, or minigun in the main menu. Their damage, ammo, reload time, and shot delay are shown there. Hold left click with the minigun; right click aims. All three have recoil, and shotgun pellets make separate marks.
 - The player PNG is used for the favicon, menu portrait, and third-person avatar.
 - Kill, death, headshot, and rain audio files are included in the repository root.
-- Pause settings include mouse sensitivity, separate sound levels, and a fullscreen toggle. Hits show a hit marker; map impacts leave small temporary bullet marks.
+- Pause settings include mouse sensitivity, FOV, FPS cap, performance mode, separate sound levels, and a fullscreen toggle. Performance mode reduces rendering load and caps rendering at 60 FPS, but cannot guarantee 60 FPS on every device. Hits show a hit marker; deaths start a short kill cam with respawn and weapon-change options.
 
 ## GitHub Pages
 
