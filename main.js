@@ -265,18 +265,36 @@ const bulletMarkMaterial = new THREE.MeshBasicMaterial({
   color: 0x171614, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
   depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
 });
-const bulletMarkLimit = 12000;
-const bulletMarkInstances = new THREE.InstancedMesh(bulletMarkGeometry, bulletMarkMaterial, bulletMarkLimit);
+let bulletMarkLimit = 12000;
+let bulletMarkInstances = new THREE.InstancedMesh(bulletMarkGeometry, bulletMarkMaterial, bulletMarkLimit);
 bulletMarkInstances.count = 0;
 bulletMarkInstances.frustumCulled = false;
 bulletMarkInstances.renderOrder = 2;
 scene.add(bulletMarkInstances);
 const bulletMarkTransform = new THREE.Object3D();
 
+function growBulletMarkCapacity() {
+  const expandedLimit = bulletMarkLimit * 2;
+  const expanded = new THREE.InstancedMesh(bulletMarkGeometry, bulletMarkMaterial, expandedLimit);
+  expanded.count = bulletMarkInstances.count;
+  expanded.frustumCulled = false;
+  expanded.renderOrder = 2;
+  for (let i = 0; i < bulletMarkInstances.count; i += 1) {
+    bulletMarkInstances.getMatrixAt(i, bulletMarkTransform.matrix);
+    expanded.setMatrixAt(i, bulletMarkTransform.matrix);
+  }
+  expanded.instanceMatrix.needsUpdate = true;
+  scene.remove(bulletMarkInstances);
+  scene.add(expanded);
+  bulletMarkInstances = expanded;
+  bulletMarkLimit = expandedLimit;
+}
+
 function addBulletMark(hit) {
   if (!hit) return;
+  if (bulletMarkCount >= bulletMarkLimit) growBulletMarkCapacity();
   const normal = hit.normal.clone().normalize();
-  const index = bulletMarkCount % bulletMarkLimit;
+  const index = bulletMarkCount;
   bulletMarkTransform.position.copy(hit.point).addScaledVector(normal, 0.008);
   bulletMarkTransform.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
   const scale = hit.size ?? 1;
