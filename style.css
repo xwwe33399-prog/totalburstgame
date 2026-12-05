@@ -235,6 +235,7 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 #game.gun-choice-open #gun-picker-back { display: block; }
 #game.gun-choice-open #death-menu { background: #070b1099; }
 .death-card p { margin: 2px 0; color: #e0e5e9; }
+#death-killer { position: fixed; top: 18%; left: 50%; width: min(90vw, 520px); transform: translateX(-50%); text-align: center; font-size: 19px; font-weight: 700; text-shadow: 0 2px 6px #000d; }
 .death-hint { font-size: 12px; color: #b7c1ca !important; }
 @media (max-width: 780px) {
   .gun-selector { top: auto; right: 8px; bottom: 58px; width: min(225px, 42vw); max-height: 68vh; transform: none; padding: 9px; }
