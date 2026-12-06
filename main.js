@@ -737,7 +737,7 @@ function applyRenderQuality() {
   const reduced = manual || autoQualityStage >= 1;
   renderer.shadowMap.enabled = !reduced;
   sun.castShadow = !reduced;
-  const dprCap = manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.userData.maxPixelRatio;
+  const dprCap = manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.maxPixelRatio;
   renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
   if (typeof rain.setQualityEnabled === 'function') rain.setQualityEnabled(!manual && autoQualityStage < 3);
   renderer.setSize(innerWidth, innerHeight);
