@@ -3,7 +3,7 @@ import { createRenderer } from './renderer.js';
 import { loadWorld } from './loadWorld.js';
 import { FirstPersonPlayer } from './FirstPersonPlayer.js?v=2';
 import { Input } from './Input.js?v=3';
-import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=3';
+import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=4';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
