@@ -253,6 +253,7 @@ let weaponModel = null;
 let gameStarted = false;
 let world = null;
 let lowFpsPeriods = 0;
+let autoQualityStage = 0;
 let menuBounds = null;
 let menuOrbit = 0;
 let stateSendTimer = 0;
@@ -731,12 +732,19 @@ fpsCapControl.addEventListener('change', () => {
 
 const performanceControl = document.querySelector('#performance-mode-setting');
 performanceControl.checked = settings.performanceMode;
+function applyRenderQuality() {
+  const manual = settings.performanceMode;
+  const reduced = manual || autoQualityStage >= 1;
+  renderer.shadowMap.enabled = !reduced;
+  sun.castShadow = !reduced;
+  const dprCap = manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.userData.maxPixelRatio;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
+  rain.setQualityEnabled(!manual && autoQualityStage < 3);
+  renderer.setSize(innerWidth, innerHeight);
+}
 function applyPerformanceMode() {
   settings.performanceMode = performanceControl.checked;
-  renderer.shadowMap.enabled = !settings.performanceMode;
-  sun.castShadow = !settings.performanceMode;
-  renderer.setPixelRatio(settings.performanceMode ? 1 : Math.min(devicePixelRatio, 2));
-  renderer.setSize(innerWidth, innerHeight);
+  applyRenderQuality();
   if (settings.performanceMode && settings.fpsCap === 0) {
     settings.fpsCap = 60;
     fpsCapControl.value = '60';
@@ -1083,13 +1091,12 @@ function frame() {
   if (fpsTime >= 0.3) {
     const measuredFps = Math.round(fpsFrames / fpsTime);
     fpsLabel.textContent = `FPS: ${measuredFps}`;
-    if (settings.performanceMode) {
-      lowFpsPeriods = measuredFps < 55 ? lowFpsPeriods + 1 : 0;
-      if (lowFpsPeriods >= 2 && renderer.getPixelRatio() > 0.68) {
-        renderer.setPixelRatio(Math.max(0.68, renderer.getPixelRatio() - 0.12));
-        renderer.setSize(innerWidth, innerHeight);
-        lowFpsPeriods = 0;
-      }
+    lowFpsPeriods = measuredFps < 48 ? lowFpsPeriods + 1 : Math.max(0, lowFpsPeriods - 1);
+    if (!settings.performanceMode && lowFpsPeriods >= 3 && autoQualityStage < 3) {
+      autoQualityStage += 1;
+      lowFpsPeriods = 0;
+      applyRenderQuality();
+      fpsLabel.textContent = `FPS: ${measuredFps} · quality reduced`;
     }
     fpsFrames = 0;
     fpsTime = 0;
