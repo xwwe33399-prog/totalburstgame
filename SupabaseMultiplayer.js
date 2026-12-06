@@ -9,6 +9,7 @@ export class SupabaseMultiplayer {
     this.channel = null;
     this.userId = null;
     this.username = 'Player';
+    this.avatarUrl = null;
     this.stats = { kills: 0, deaths: 0 };
     this.connected = false;
     this.accessToken = null;
@@ -32,9 +33,10 @@ export class SupabaseMultiplayer {
     await this.claimUsername(this.username);
 
     const { data: saved, error: statsError } = await this.client.from('player_stats')
-      .select('kills,deaths').eq('user_id', this.userId).maybeSingle();
+      .select('kills,deaths,avatar_url').eq('user_id', this.userId).maybeSingle();
     if (statsError) throw statsError;
     this.stats = { kills: saved?.kills ?? 0, deaths: saved?.deaths ?? 0 };
+    this.avatarUrl = saved?.avatar_url || null;
     await this.saveProfile();
 
     this.channel = this.client.channel(GAME_ROOM, {
@@ -61,7 +63,7 @@ export class SupabaseMultiplayer {
         if (status === 'SUBSCRIBED' && !this.connected) {
           this.connected = true;
           window.clearTimeout(timeout);
-          const trackError = await this.channel.track({ user_id: this.userId, username: this.username });
+          const trackError = await this.channel.track({ user_id: this.userId, username: this.username, avatar_url: this.avatarUrl });
           if (trackError && trackError !== 'ok') console.warn('Presence could not be tracked:', trackError);
           this.updatePresence();
           await this.refreshLeaderboard();
@@ -90,7 +92,7 @@ export class SupabaseMultiplayer {
       const entry = entries?.[0];
       const id = entry?.user_id || key;
       if (id && !players.some((player) => player.id === id)) {
-        players.push({ id, username: cleanUsername(entry?.username || 'Player') });
+        players.push({ id, username: cleanUsername(entry?.username || 'Player'), avatar_url: entry?.avatar_url || null });
       }
     }
     this.callbacks.onPresence?.(players);
@@ -161,12 +163,54 @@ export class SupabaseMultiplayer {
     if (error) throw error;
   }
 
+  async setAvatarUrl(url) {
+    if (!this.client || !this.userId || !this.connected) throw new Error('Connect to the lobby before applying an avatar.');
+    const { error } = await this.client.from('player_stats').update({ avatar_url: url || null }).eq('user_id', this.userId);
+    if (error) throw error;
+    this.avatarUrl = url || null;
+    if (this.channel) {
+      await this.channel.track({ user_id: this.userId, username: this.username, avatar_url: this.avatarUrl });
+      this.updatePresence();
+    }
+    return this.avatarUrl;
+  }
+
+  async uploadAvatarBlob(blob, width, height) {
+    if (!this.client || !this.userId || !this.connected) throw new Error('Connect to the lobby before uploading an avatar.');
+    if (!(blob instanceof Blob) || blob.type !== 'image/webp' || blob.size > 300000) throw new Error('Avatar must be a WebP image smaller than 300 KB.');
+    const path = `${this.userId}/${crypto.randomUUID()}.webp`;
+    const bucket = this.client.storage.from('player-avatars');
+    const { error: uploadError } = await bucket.upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+    if (uploadError) throw uploadError;
+    const publicUrl = bucket.getPublicUrl(path).data.publicUrl;
+    const { data, error } = await this.client.from('player_avatars').insert({ user_id: this.userId, object_path: path, width, height, size_bytes: blob.size })
+      .select('id,user_id,object_path,width,height,size_bytes,created_at').single();
+    if (error) { await bucket.remove([path]).catch(() => {}); throw error; }
+    const avatar = { ...data, avatar_url: publicUrl };
+    await this.setAvatarUrl(publicUrl);
+    return avatar;
+  }
+
+  async loadAvatarGallery(page = 0) {
+    if (!this.client) throw new Error('Connect to the lobby to browse avatars.');
+    const pageSize = 10;
+    const currentPage = Math.max(0, page);
+    const from = currentPage * pageSize;
+    const { data, error } = await this.client.from('player_avatars')
+      .select('id,user_id,object_path,width,height,size_bytes,created_at')
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + pageSize);
+    if (error) throw error;
+    const bucket = this.client.storage.from('player-avatars');
+    const rows = data || [];
+    return { items: rows.slice(0, pageSize).map((row) => ({ ...row, avatar_url: bucket.getPublicUrl(row.object_path).data.publicUrl })), hasNext: rows.length > pageSize, page: currentPage };
+  }
+
   async setUsername(username) {
     this.username = cleanUsername(username);
     if (!this.client || !this.userId) return this.username;
     await this.claimUsername(this.username);
     if (this.connected && this.channel) {
-      await this.channel.track({ user_id: this.userId, username: this.username });
+      await this.channel.track({ user_id: this.userId, username: this.username, avatar_url: this.avatarUrl });
       await this.saveProfile();
       this.updatePresence();
       await this.refreshLeaderboard();
@@ -175,7 +219,7 @@ export class SupabaseMultiplayer {
   }
 
   sendState(state) {
-    if (this.connected) void this.channel.send({ type: 'broadcast', event: 'player-state', payload: { ...state, user_id: this.userId, username: this.username } }).catch(() => {});
+    if (this.connected) void this.channel.send({ type: 'broadcast', event: 'player-state', payload: { ...state, avatar_url: this.avatarUrl, user_id: this.userId, username: this.username } }).catch(() => {});
   }
 
   sendAction(action) {
@@ -246,4 +290,5 @@ export function cleanUsername(value) {
   const cleaned = String(value || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 16);
   return cleaned || 'Player';
 }
+
 

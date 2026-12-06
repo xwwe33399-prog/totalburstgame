@@ -5,6 +5,9 @@ export class RemotePlayers {
     this.scene = scene;
     this.avatarTexture = avatarTexture;
     this.players = new Map();
+    this.avatarTextures = new Map();
+    this.loader = new THREE.TextureLoader();
+    this.loader.setCrossOrigin('anonymous');
     this.lighting = 1;
   }
 
@@ -30,12 +33,42 @@ export class RemotePlayers {
       remote = { sprite, shadow, state: null, target: new THREE.Vector3(), samples: [] };
       this.players.set(state.user_id, remote);
     }
+    if (state.avatar_url && remote.avatarUrl !== state.avatar_url) this.updateAvatar(state.user_id, state.avatar_url);
     remote.state = state;
     const receivedAt = performance.now();
     remote.samples.push({ receivedAt, x: state.x, y: state.y, z: state.z, crouching: Boolean(state.crouching || state.sliding) });
     if (remote.samples.length > 12) remote.samples.shift();
     const height = state.crouching || state.sliding ? 1.35 : 2.1;
     remote.target.set(state.x, state.y + height * 0.5, state.z);
+  }
+
+  updateAvatar(id, url) {
+    const remote = this.players.get(id);
+    if (!url || remote?.avatarUrl === url) return;
+    if (remote) remote.avatarUrl = url;
+    const cached = this.avatarTextures.get(url);
+    if (cached) {
+      if (remote) this.applyAvatarTexture(remote, cached);
+      return;
+    }
+    this.avatarTextures.set(url, null);
+    this.loader.load(url, (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      this.avatarTextures.set(url, texture);
+      const current = this.players.get(id);
+      if (current?.avatarUrl === url) this.applyAvatarTexture(current, texture);
+    }, undefined, (error) => {
+      this.avatarTextures.delete(url);
+      console.warn('Could not load player avatar:', error);
+    });
+  }
+
+  applyAvatarTexture(remote, texture) {
+    remote.sprite.material.map = texture;
+    remote.sprite.material.needsUpdate = true;
+    const image = texture.image;
+    const aspect = image?.width && image?.height ? image.width / image.height : 0.76;
+    remote.sprite.scale.x = THREE.MathUtils.clamp(remote.sprite.scale.y * aspect, 0.55, 2.4);
   }
 
   setPresent(ids) {
@@ -104,3 +137,4 @@ export class RemotePlayers {
     return this.players.get(id)?.state || null;
   }
 }
+

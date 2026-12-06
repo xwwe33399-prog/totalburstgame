@@ -19,7 +19,7 @@
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
     <link rel="manifest" href="./manifest.json" />
-    <link rel="stylesheet" href="./style.css?v=24" />
+    <link rel="stylesheet" href="./style.css?v=25" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -81,7 +81,6 @@
       <section id="start-menu" class="menu-hidden" aria-label="Game menu">
         <button id="menu-settings-button" class="menu-button secondary" type="button">SETTINGS</button>
         <div class="menu-card">
-          <img class="menu-portrait" src="./player.png" alt="" />
           <div class="menu-copy">
             <h1>TOTALBURST</h1>
             <p class="menu-subtitle">TUFF GAME</p>
@@ -89,6 +88,29 @@
             <label class="username-label" for="username">USERNAME</label>
             <input id="username" type="text" maxlength="16" autocomplete="nickname" value="Player" />
             <div id="online-count">Players online: Connecting…</div>
+          </div>
+        </div>
+      </section>
+      <div id="avatar-menu-tools" aria-label="Avatar options">
+        <button id="avatar-upload-button" class="menu-button secondary" type="button">UPLOAD OWN</button>
+        <button id="avatar-gallery-button" class="menu-button secondary" type="button">AVATAR GALLERY</button>
+        <input id="avatar-file-input" type="file" accept="image/*" capture="user" hidden />
+      </div>
+      <section id="avatar-gallery" class="modal hidden" aria-label="Avatar gallery" aria-hidden="true">
+        <div class="modal-card avatar-gallery-card">
+          <div class="modal-kicker">COMMUNITY</div>
+          <h2>AVATAR GALLERY</h2>
+          <div id="avatar-gallery-status" role="status">Open the gallery to load avatars.</div>
+          <div id="avatar-gallery-grid"></div>
+          <div class="avatar-gallery-footer">
+            <button id="avatar-gallery-prev" class="menu-button secondary" type="button">PREVIOUS</button>
+            <span id="avatar-gallery-page">Page 1</span>
+            <button id="avatar-gallery-next" class="menu-button secondary" type="button">NEXT</button>
+          </div>
+          <div id="avatar-gallery-preview" aria-live="polite"></div>
+          <div class="avatar-gallery-footer">
+            <button id="avatar-gallery-apply" class="menu-button" type="button" disabled>APPLY AVATAR</button>
+            <button id="avatar-gallery-close" class="menu-button secondary" type="button">CLOSE</button>
           </div>
         </div>
       </section>
@@ -172,7 +194,8 @@
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=33"></script>
+    <script type="module" src="./main.js?v=34"></script>
   </body>
 </html>
+
 

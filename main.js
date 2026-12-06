@@ -7,7 +7,7 @@ import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js?v=2';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
-import { RemotePlayers } from './RemotePlayers.js?v=3';
+import { RemotePlayers } from './RemotePlayers.js?v=4';
 import { RainEffect } from './RainEffect.js?v=3';
 
 const loadingScreen = document.querySelector('#loading-screen');
@@ -116,6 +116,13 @@ const audio = new SpatialAudio(camera);
 void audio.preload();
 const player = new FirstPersonPlayer(camera, controls, input, scene, audio, (progress) => updateLoadingProgress('avatar', progress));
 const remotes = new RemotePlayers(scene, player.avatar.material.map);
+const menuAvatar = new THREE.Group();
+const menuAvatarSide = new THREE.MeshBasicMaterial({ color: 0x18212a });
+const menuAvatarFront = new THREE.MeshBasicMaterial({ map: player.avatar.material.map, transparent: true, side: THREE.DoubleSide });
+const menuAvatarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.2, 0.075), [menuAvatarSide, menuAvatarSide, menuAvatarSide, menuAvatarSide, menuAvatarFront, menuAvatarFront]);
+menuAvatarMesh.frustumCulled = false;
+menuAvatar.add(menuAvatarMesh);
+camera.add(menuAvatar);
 camera.layers.enable(1); // The menu camera can show the local and remote player sprites.
 
 const fpsLabel = document.querySelector('#fps');
@@ -134,6 +141,15 @@ const playButton = document.querySelector('#play-button');
 const usernameInput = document.querySelector('#username');
 const leaderboardList = document.querySelector('#leaderboard-list');
 const gameRoot = document.querySelector('#game');
+const avatarFileInput = document.querySelector('#avatar-file-input');
+const avatarGallery = document.querySelector('#avatar-gallery');
+const avatarGalleryStatus = document.querySelector('#avatar-gallery-status');
+const avatarGalleryGrid = document.querySelector('#avatar-gallery-grid');
+const avatarGalleryPageLabel = document.querySelector('#avatar-gallery-page');
+const avatarGalleryPreview = document.querySelector('#avatar-gallery-preview');
+const avatarGalleryPrev = document.querySelector('#avatar-gallery-prev');
+const avatarGalleryNext = document.querySelector('#avatar-gallery-next');
+const avatarGalleryApply = document.querySelector('#avatar-gallery-apply');
 const pauseMenu = document.querySelector('#pause-menu');
 const settingsMenu = document.querySelector('#settings-menu');
 const damageFlash = document.querySelector('#damage-flash');
@@ -256,6 +272,7 @@ const network = new SupabaseMultiplayer({
     renderPlayerList(players);
     onlineCount.textContent = `Players online: ${players.length}`;
     renderLeaderboard();
+    for (const person of players) if (person.id !== network.userId && person.avatar_url) remotes.updateAvatar(person.id, person.avatar_url);
     remotes.setPresent(new Set(players.map((item) => item.id).filter((id) => id !== network.userId)));
   },
   onPlayerState: (state) => {
@@ -270,6 +287,104 @@ const network = new SupabaseMultiplayer({
     pingLabel.dataset.state = ping < 50 ? 'good' : ping > 150 ? 'bad' : 'warn';
   },
 });
+
+let avatarGalleryPage = 0;
+let avatarGalleryHasNext = false;
+let selectedGalleryAvatar = null;
+function setLocalAvatarTexture(texture) {
+  texture.colorSpace = THREE.SRGBColorSpace;
+  player.avatar.material.map = texture;
+  player.avatar.material.needsUpdate = true;
+  const image = texture.image;
+  if (image?.width && image?.height) player.avatar.scale.x = player.avatar.scale.y * image.width / image.height;
+  menuAvatarFront.map = texture;
+  menuAvatarFront.needsUpdate = true;
+  const aspect = image?.width && image?.height ? image.width / image.height : 0.75;
+  menuAvatarMesh.scale.x = THREE.MathUtils.clamp(aspect / 0.75, 0.65, 2.4);
+}
+function loadAvatarTexture(url) {
+  return new Promise((resolve, reject) => {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(url, (texture) => { setLocalAvatarTexture(texture); resolve(texture); }, undefined, reject);
+  });
+}
+function relativeAvatarAge(value) {
+  const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+function selectGalleryAvatar(avatar, card) {
+  selectedGalleryAvatar = avatar;
+  avatarGalleryGrid.querySelectorAll('.avatar-gallery-item').forEach((item) => item.classList.toggle('selected', item === card));
+  const previewImage = document.createElement('img');
+  previewImage.src = avatar.avatar_url;
+  previewImage.alt = 'Selected avatar preview';
+  const details = document.createElement('span');
+  details.textContent = `Uploaded ${relativeAvatarAge(avatar.created_at)} · ${avatar.width} × ${avatar.height}`;
+  avatarGalleryPreview.replaceChildren(previewImage, details);
+  avatarGalleryApply.disabled = false;
+}
+async function loadAvatarGalleryPage(page) {
+  avatarGalleryPage = Math.max(0, page);
+  avatarGalleryPageLabel.textContent = `Page ${avatarGalleryPage + 1}`;
+  avatarGalleryStatus.textContent = 'Loading images…';
+  avatarGalleryGrid.replaceChildren();
+  avatarGalleryPreview.textContent = '';
+  selectedGalleryAvatar = null;
+  avatarGalleryApply.disabled = true;
+  avatarGalleryPrev.disabled = avatarGalleryPage === 0;
+  avatarGalleryNext.disabled = true;
+  try {
+    const result = await network.loadAvatarGallery(avatarGalleryPage);
+    avatarGalleryHasNext = result.hasNext;
+    for (const avatar of result.items) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'avatar-gallery-item';
+      const image = document.createElement('img');
+      image.loading = 'lazy';
+      image.alt = 'Community avatar';
+      image.src = avatar.avatar_url;
+      const age = document.createElement('span');
+      age.textContent = relativeAvatarAge(avatar.created_at);
+      card.append(image, age);
+      card.addEventListener('click', () => selectGalleryAvatar(avatar, card));
+      avatarGalleryGrid.appendChild(card);
+    }
+    avatarGalleryStatus.textContent = result.items.length ? '' : (avatarGalleryPage ? 'No more avatars on this page.' : 'No community avatars yet. Upload one to get started.');
+    avatarGalleryPrev.disabled = avatarGalleryPage === 0;
+    avatarGalleryNext.disabled = !avatarGalleryHasNext;
+  } catch (error) {
+    console.warn('Could not load avatar gallery:', error);
+    avatarGalleryStatus.textContent = 'Could not load avatars. Check the lobby connection and try again.';
+  }
+}
+async function optimizeAvatarFile(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(360 / Math.max(bitmap.width, bitmap.height), 1);
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) { bitmap.close?.(); throw new Error('This browser could not prepare the image.'); }
+  context.fillStyle = '#202830';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close?.();
+  let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+  if (!blob) throw new Error('This browser could not encode the avatar as WebP.');
+  if (blob.size > 300000) blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.62));
+  if (!blob || blob.size > 300000) throw new Error('This image is still too large after compression.');
+  return { blob, width, height };
+}
 
 let selectedWeapon = 'pistol';
 try { selectedWeapon = localStorage.getItem('totalburst.weapon') || 'pistol'; } catch {}
@@ -703,6 +818,62 @@ const hoverSound = () => { void audio.resume().then(() => audio.playAt('hover', 
 playButton.addEventListener('pointerenter', hoverSound);
 document.querySelector('#chat-send').addEventListener('pointerenter', hoverSound);
 document.querySelectorAll('.menu-button, #fullscreen-button').forEach((button) => button.addEventListener('pointerenter', hoverSound));
+document.querySelector('#avatar-upload-button').addEventListener('click', () => {
+  if (!network.connected) {
+    appendChat('', 'Avatar upload needs an active lobby connection.', true);
+    return;
+  }
+  avatarFileInput.click();
+});
+document.querySelector('#avatar-gallery-button').addEventListener('click', () => {
+  avatarGallery.classList.remove('hidden');
+  avatarGallery.setAttribute('aria-hidden', 'false');
+  void loadAvatarGalleryPage(0);
+});
+document.querySelector('#avatar-gallery-close').addEventListener('click', () => {
+  avatarGallery.classList.add('hidden');
+  avatarGallery.setAttribute('aria-hidden', 'true');
+});
+avatarGalleryPrev.addEventListener('click', () => { if (avatarGalleryPage > 0) void loadAvatarGalleryPage(avatarGalleryPage - 1); });
+avatarGalleryNext.addEventListener('click', () => { if (avatarGalleryHasNext) void loadAvatarGalleryPage(avatarGalleryPage + 1); });
+avatarGalleryApply.addEventListener('click', async () => {
+  if (!selectedGalleryAvatar) return;
+  avatarGalleryStatus.textContent = 'Applying avatar…';
+  avatarGalleryApply.disabled = true;
+  try {
+    await network.setAvatarUrl(selectedGalleryAvatar.avatar_url);
+    await loadAvatarTexture(selectedGalleryAvatar.avatar_url);
+    avatarGalleryStatus.textContent = 'Avatar applied.';
+    window.setTimeout(() => {
+      avatarGallery.classList.add('hidden');
+      avatarGallery.setAttribute('aria-hidden', 'true');
+    }, 350);
+  } catch (error) {
+    console.warn('Could not apply avatar:', error);
+    avatarGalleryStatus.textContent = 'Could not apply that avatar. Try another one.';
+    avatarGalleryApply.disabled = false;
+  }
+});
+avatarFileInput.addEventListener('change', async () => {
+  const file = avatarFileInput.files?.[0];
+  avatarFileInput.value = '';
+  if (!file) return;
+  const uploadButton = document.querySelector('#avatar-upload-button');
+  uploadButton.disabled = true;
+  uploadButton.textContent = 'UPLOADING…';
+  try {
+    const optimized = await optimizeAvatarFile(file);
+    const avatar = await network.uploadAvatarBlob(optimized.blob, optimized.width, optimized.height);
+    await loadAvatarTexture(avatar.avatar_url);
+    appendChat('', 'Avatar uploaded and applied.', true);
+  } catch (error) {
+    console.warn('Could not upload avatar:', error);
+    appendChat('', error?.message || 'Avatar upload failed. Try another image.', true);
+  } finally {
+    uploadButton.disabled = false;
+    uploadButton.textContent = 'UPLOAD OWN';
+  }
+});
 usernameInput.addEventListener('change', () => {
   usernameInput.value = cleanUsername(usernameInput.value);
   try { localStorage.setItem('totalburst.username', usernameInput.value); } catch {}
@@ -1190,6 +1361,7 @@ async function connectLobby() {
   loadingConnection.textContent = 'Connecting to the lobby…';
   try {
     await network.connect(usernameInput.value);
+    if (network.avatarUrl) void loadAvatarTexture(network.avatarUrl).catch((error) => console.warn('Could not load saved avatar:', error));
     usernameInput.value = network.username;
     chatLog.querySelector('.chat-placeholder')?.remove();
     restoreBulletMarks(await network.loadBulletHoles());
@@ -1253,6 +1425,7 @@ let lastRenderAt = 0;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
+  menuAvatar.visible = !gameStarted && !menu.classList.contains('menu-hidden');
   if (gameStarted && !pauseMenuOpen && !player.isDead && input.consumeReload()) weaponSystem.reload();
   if (gameStarted) {
     if (!player.isDead) {
@@ -1271,6 +1444,10 @@ function frame() {
       });
     }
   } else if (!gameStarted && menuBounds) {
+    menuAvatar.rotation.y = (menuAvatar.rotation.y + dt * 1.15) % (Math.PI * 2);
+    const menuDepth = 5.2;
+    const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * menuDepth * camera.aspect;
+    menuAvatar.position.set(-Math.min(halfWidth * 0.69, 4.5), -0.1, -menuDepth);
     menuOrbit += dt * 0.055;
     camera.position.set(
       menuBounds.center.x + Math.cos(menuOrbit) * menuBounds.radius,
@@ -1383,4 +1560,5 @@ function leaveLobby() {
 }
 addEventListener('pagehide', leaveLobby, { once: true });
 addEventListener('beforeunload', leaveLobby, { once: true });
+
 

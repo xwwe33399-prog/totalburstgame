@@ -6,8 +6,10 @@ create table if not exists public.player_stats (
   username text not null default 'Player' check (char_length(username) between 1 and 16),
   kills integer not null default 0 check (kills >= 0),
   deaths integer not null default 0 check (deaths >= 0),
+  avatar_url text,
   updated_at timestamptz not null default now()
 );
+alter table public.player_stats add column if not exists avatar_url text;
 
 create table if not exists public.game_chat (
   id bigint generated always as identity primary key,
@@ -31,10 +33,22 @@ create table if not exists public.map_bullet_holes (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.player_avatars (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  object_path text not null unique,
+  width smallint not null check (width between 1 and 360),
+  height smallint not null check (height between 1 and 360),
+  size_bytes integer not null check (size_bytes between 1 and 300000),
+  created_at timestamptz not null default now()
+);
+
 create index if not exists game_chat_created_at_idx
   on public.game_chat (created_at desc);
 create index if not exists map_bullet_holes_created_at_idx
   on public.map_bullet_holes (created_at desc, id desc);
+create index if not exists player_avatars_created_at_idx
+  on public.player_avatars (created_at desc, id desc);
 
 alter table public.player_stats enable row level security;
 revoke all on table public.player_stats from anon, authenticated;
@@ -46,6 +60,14 @@ alter table public.map_bullet_holes enable row level security;
 revoke all on table public.map_bullet_holes from anon, authenticated;
 grant select on table public.map_bullet_holes to anon, authenticated;
 grant insert on table public.map_bullet_holes to authenticated;
+alter table public.player_avatars enable row level security;
+revoke all on table public.player_avatars from anon, authenticated;
+grant select on table public.player_avatars to anon, authenticated;
+grant insert on table public.player_avatars to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('player-avatars', 'player-avatars', true, 300000, array['image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 300000, allowed_mime_types = array['image/webp'];
 
 drop policy if exists "Signed-in players can read leaderboard" on public.player_stats;
 create policy "Signed-in players can read leaderboard"
@@ -79,6 +101,20 @@ drop policy if exists "Players can save their own map bullet holes" on public.ma
 create policy "Players can save their own map bullet holes"
   on public.map_bullet_holes for insert to authenticated
   with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Anyone can browse player avatars" on public.player_avatars;
+create policy "Anyone can browse player avatars"
+  on public.player_avatars for select to anon, authenticated using (true);
+
+drop policy if exists "Players can add their own avatar images" on public.player_avatars;
+create policy "Players can add their own avatar images"
+  on public.player_avatars for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Players upload avatars to their own folder" on storage.objects;
+create policy "Players upload avatars to their own folder"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'player-avatars' and (storage.foldername(name))[1] = (select auth.uid()::text));
 
 -- Realtime's messages table already has RLS enabled. Keep the public lobby private
 -- and permit authenticated anonymous players to exchange only its presence/broadcast events.
@@ -151,3 +187,4 @@ end;
 $$;
 revoke all on function public.claim_player_username(text) from public, anon;
 grant execute on function public.claim_player_username(text) to authenticated;
+
