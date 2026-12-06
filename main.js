@@ -702,7 +702,7 @@ usernameInput.addEventListener('change', () => {
   void network.setUsername(usernameInput.value).catch((error) => console.warn(error));
 });
 
-const settings = { sensitivity: 1, master: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1, fov: 65, fpsCap: 120, performanceMode: false };
+const settings = { sensitivity: 1, master: 0.65, lobby: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1, fov: 65, fpsCap: 120, performanceMode: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('totalburst.settings') || '{}')); } catch {}
 settings.fov = THREE.MathUtils.clamp(Number(settings.fov) || 65, 50, 100);
 settings.fpsCap = [30, 60, 90, 120, 180, 240, 0].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 120;
@@ -716,6 +716,7 @@ for (const channel of ['gun', 'ambient', 'footsteps', 'reload']) audio.setVolume
 const settingBindings = [
   ['sensitivity-setting', 'sensitivity', 'sensitivity-value'],
   ['master-volume-setting', 'master', 'master-volume-value'],
+  ['lobby-volume-setting', 'lobby', 'lobby-volume-value'],
   ['gun-volume-setting', 'gun', 'gun-volume-value'],
   ['ambient-volume-setting', 'ambient', 'ambient-volume-value'],
   ['footsteps-volume-setting', 'footsteps', 'footsteps-volume-value'],
@@ -1014,11 +1015,22 @@ document.querySelector('#open-settings-button').addEventListener('click', () => 
   settingsMenu.classList.remove('hidden');
   settingsMenu.setAttribute('aria-hidden', 'false');
 });
+document.querySelector('#menu-settings-button').addEventListener('click', () => {
+  menu.classList.add('menu-hidden');
+  settingsMenu.classList.remove('hidden');
+  settingsMenu.setAttribute('aria-hidden', 'false');
+  document.querySelector('#back-pause-button').textContent = 'MAIN MENU';
+});
 document.querySelector('#back-pause-button').addEventListener('click', () => {
   settingsMenu.classList.add('hidden');
   settingsMenu.setAttribute('aria-hidden', 'true');
-  pauseMenu.classList.remove('hidden');
-  pauseMenu.setAttribute('aria-hidden', 'false');
+  if (gameStarted) {
+    pauseMenu.classList.remove('hidden');
+    pauseMenu.setAttribute('aria-hidden', 'false');
+    document.querySelector('#back-pause-button').textContent = 'BACK';
+  } else {
+    menu.classList.remove('menu-hidden');
+  }
 });
 document.querySelector('#return-menu-button').addEventListener('click', () => {
   closeChat();

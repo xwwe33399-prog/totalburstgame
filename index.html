@@ -78,6 +78,7 @@
         <ol id="player-list-items"></ol>
       </section>
       <section id="start-menu" class="menu-hidden" aria-label="Game menu">
+        <button id="menu-settings-button" class="menu-button secondary" type="button">SETTINGS</button>
         <div class="menu-card">
           <img class="menu-portrait" src="./player.png" alt="" />
           <div class="menu-copy">
@@ -156,6 +157,7 @@
           </div>
           <div class="settings-panel" data-settings-panel="audio">
             <label class="setting-row"><span>Master volume <output id="master-volume-value">65%</output></span><input id="master-volume-setting" type="range" min="0" max="1" step="0.05" value="0.65"></label>
+            <label class="setting-row"><span>Lobby music <output id="lobby-volume-value">65%</output></span><input id="lobby-volume-setting" type="range" min="0" max="1" step="0.05" value="0.65"></label>
             <label class="setting-row"><span>Gun sounds <output id="gun-volume-value">100%</output></span><input id="gun-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
             <label class="setting-row"><span>Ambient rain <output id="ambient-volume-value">45%</output></span><input id="ambient-volume-setting" type="range" min="0" max="1" step="0.05" value="0.45"></label>
             <label class="setting-row"><span>Footsteps and slide <output id="footsteps-volume-value">100%</output></span><input id="footsteps-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
