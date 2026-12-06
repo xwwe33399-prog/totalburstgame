@@ -7,7 +7,7 @@ import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
-import { RemotePlayers } from './RemotePlayers.js?v=2';
+import { RemotePlayers } from './RemotePlayers.js?v=3';
 import { RainEffect } from './RainEffect.js';
 
 const loadingScreen = document.querySelector('#loading-screen');
@@ -267,6 +267,8 @@ let sessionDeaths = 0;
 let sessionPlaySeconds = 0;
 let indoorCheckTimer = 0;
 let cachedIndoor = false;
+let audioListenerTimer = 0;
+let displayedBrightness = -1;
 
 player.onAction = (type, position, yaw, soundKey) => {
   const sound = soundKey || (type === 'step' ? stepForRemoteSound : undefined);
@@ -1053,8 +1055,11 @@ function frame() {
   const isIndoor = cachedIndoor;
   const timeState = updateWorldTime(dt);
   const modelBrightness = THREE.MathUtils.clamp(0.48 + hemisphere.intensity * 0.24, 0.55, 1);
-  player.avatar.material.color.setScalar(modelBrightness);
-  remotes.setLighting(modelBrightness);
+  if (Math.abs(modelBrightness - displayedBrightness) >= 0.008) {
+    player.avatar.material.color.setScalar(modelBrightness);
+    remotes.setLighting(modelBrightness);
+    displayedBrightness = modelBrightness;
+  }
   currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor);
   ambientUpdateTimer += dt;
   if (gameStarted && ambientUpdateTimer >= 0.25) {
@@ -1066,7 +1071,11 @@ function frame() {
       void audio.setAmbientMode(ambientMode, currentRainIntensity);
     }
   }
-  audio.updateListener();
+  audioListenerTimer += dt;
+  if (audioListenerTimer >= 1 / 30) {
+    audioListenerTimer = 0;
+    audio.updateListener();
+  }
   healthFill.style.width = `${player.health}%`;
   healthFill.style.backgroundColor = player.health > 60 ? '#8dbb8b' : player.health > 30 ? '#d5b66e' : '#c97973';
   fpsFrames++;
