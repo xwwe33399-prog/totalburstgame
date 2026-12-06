@@ -48,7 +48,7 @@ scene.add(hemisphere);
 const sun = new THREE.DirectionalLight(0xffedcf, 2.5);
 sun.position.set(-80, 120, 55);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left = -110;
 sun.shadow.camera.right = 110;
 sun.shadow.camera.top = 110;
@@ -102,7 +102,7 @@ function updateWorldTime(dt) {
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 900);
 scene.add(camera);
 const renderer = createRenderer(document.querySelector('#view'));
-const rain = new RainEffect(scene, camera);
+const rain = new RainEffect(scene, camera, (navigator.deviceMemory || 8) <= 4 ? 160 : 300);
 const controls = { isLocked: false };
 const input = new Input();
 const audio = new SpatialAudio(camera);
@@ -265,6 +265,8 @@ let killCamTimer = 0;
 let sessionKills = 0;
 let sessionDeaths = 0;
 let sessionPlaySeconds = 0;
+let indoorCheckTimer = 0;
+let cachedIndoor = false;
 
 player.onAction = (type, position, yaw, soundKey) => {
   const sound = soundKey || (type === 'step' ? stepForRemoteSound : undefined);
@@ -1043,7 +1045,12 @@ function frame() {
       camera.updateProjectionMatrix();
     }
   }
-  const isIndoor = Boolean(world?.isIndoor(player.position.x, player.position.z, player.position.y));
+  indoorCheckTimer += dt;
+  if (indoorCheckTimer >= 0.25) {
+    indoorCheckTimer = 0;
+    cachedIndoor = Boolean(world?.isIndoor(player.position.x, player.position.z, player.position.y));
+  }
+  const isIndoor = cachedIndoor;
   const timeState = updateWorldTime(dt);
   const modelBrightness = THREE.MathUtils.clamp(0.48 + hemisphere.intensity * 0.24, 0.55, 1);
   player.avatar.material.color.setScalar(modelBrightness);
