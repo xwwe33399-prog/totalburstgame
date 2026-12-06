@@ -16,17 +16,12 @@ export async function loadWorld(scene, onProgress = () => {}) {
     object.frustumCulled = true;
     if (object.material) {
       object.material.side = THREE.DoubleSide;
-      object.material.needsUpdate = true;
     }
   });
   scene.add(map);
   map.updateMatrixWorld(true);
 
   const bounds = new THREE.Box3().setFromObject(map);
-  map.traverse((object) => {
-    if (!object.isMesh || !object.geometry) return;
-  });
-
   const floorRay = new THREE.Raycaster();
   floorRay.far = 1000;
   const normalMatrix = new THREE.Matrix3();
