@@ -51,7 +51,7 @@ export class FirstPersonPlayer {
 
     const texture = new THREE.Texture();
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.flipY = false;
+    texture.flipY = true;
     this.avatar = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
     this.avatar.scale.set(1.6, this.avatarHeight, 1);
     this.avatar.layers.set(1);
@@ -64,7 +64,7 @@ export class FirstPersonPlayer {
     const avatarUrl = new URL('./player.png', import.meta.url);
     this.avatarReady = fetchAssetArrayBuffer(avatarUrl, onAvatarProgress).then(async (data) => {
       if ('createImageBitmap' in globalThis) {
-        texture.image = await createImageBitmap(new Blob([data], { type: 'image/png' }));
+        texture.image = await createImageBitmap(new Blob([data], { type: 'image/png' }), { imageOrientation: 'flipY' });
       } else {
         const image = new Image();
         const objectUrl = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
