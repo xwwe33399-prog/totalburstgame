@@ -1,3 +1,9 @@
+const DEFAULTS = {
+  forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD',
+  jump: 'Space', crouch: 'ControlLeft', slide: 'ShiftLeft', reload: 'KeyR',
+  view: 'KeyZ', chat: 'Enter', shootKey: 'KeyK', aimKey: 'KeyL',
+};
+
 export class Input {
   constructor() {
     this.keys = new Set();
@@ -6,38 +12,57 @@ export class Input {
     this.reloadPressed = false;
     this.slidePressed = false;
     this.blocked = false;
+    this.bindings = { ...DEFAULTS };
+    this.mouseBindings = { shoot: 'Mouse0', aim: 'Mouse2' };
+    try {
+      const saved = JSON.parse(localStorage.getItem('totalburst.keybinds') || '{}');
+      for (const [action, code] of Object.entries(saved.keys || {})) if (action in DEFAULTS && typeof code === 'string') this.bindings[action] = code;
+      for (const action of ['shoot', 'aim']) if (['Mouse0', 'Mouse1', 'Mouse2'].includes(saved.mouse?.[action])) this.mouseBindings[action] = saved.mouse[action];
+    } catch {}
     addEventListener('keydown', (event) => {
-      if (this.blocked) return;
-      if (event.target instanceof HTMLElement && event.target.isContentEditable) return;
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyR', 'Escape'].includes(event.code)) event.preventDefault();
-      if (event.code === 'Space' && !event.repeat) this.jumpPressed = true;
-      if (event.code === 'KeyZ' && !event.repeat) this.viewPressed = true;
-      if (event.code === 'KeyR' && !event.repeat) this.reloadPressed = true;
-      if (event.code.startsWith('Shift') && !event.repeat) this.slidePressed = true;
-      this.keys.add(event.code);
+      if (this.blocked || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target?.isContentEditable) return;
+      const action = this.actionForCode(event.code);
+      if (!action) return;
+      if (['forward', 'backward', 'left', 'right', 'jump', 'reload', 'slide', 'shootKey', 'aimKey'].includes(action)) event.preventDefault();
+      if (action === 'jump' && !event.repeat) this.jumpPressed = true;
+      if (action === 'view' && !event.repeat) this.viewPressed = true;
+      if (action === 'reload' && !event.repeat) this.reloadPressed = true;
+      if (action === 'slide' && !event.repeat) this.slidePressed = true;
+      this.keys.add(action);
     });
-    addEventListener('keyup', (event) => this.keys.delete(event.code));
-    addEventListener('blur', () => { this.keys.clear(); this.jumpPressed = false; this.viewPressed = false; this.reloadPressed = false; this.slidePressed = false; });
+    addEventListener('keyup', (event) => {
+      const action = this.actionForCode(event.code);
+      if (action) this.keys.delete(action);
+    });
+    addEventListener('blur', () => this.clear());
   }
 
-  get forward() { return Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS')); }
-  get sideways() { return Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA')); }
-  get crouching() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
+  actionForCode(code) { return Object.keys(this.bindings).find((action) => this.bindings[action] === code) || null; }
+  matches(action, code) { return this.bindings[action] === code; }
+  mouseMatches(action, button) { return this.mouseBindings[action] === `Mouse${button}`; }
+  get forward() { return Number(this.keys.has('forward')) - Number(this.keys.has('backward')); }
+  get sideways() { return Number(this.keys.has('right')) - Number(this.keys.has('left')); }
+  get crouching() { return this.keys.has('crouch'); }
   consumeJump() { const pressed = this.jumpPressed; this.jumpPressed = false; return pressed; }
   consumeViewToggle() { const pressed = this.viewPressed; this.viewPressed = false; return pressed; }
   consumeReload() { const pressed = this.reloadPressed; this.reloadPressed = false; return pressed; }
   consumeSlide() { const pressed = this.slidePressed; this.slidePressed = false; return pressed; }
-  clear() {
-    this.keys.clear();
-    this.jumpPressed = false;
-    this.viewPressed = false;
-    this.reloadPressed = false;
-    this.slidePressed = false;
+  setKeybind(action, code) {
+    if (!(action in DEFAULTS) || typeof code !== 'string' || (this.bindings[action] !== code && Object.values(this.bindings).includes(code))) return false;
+    this.bindings[action] = code;
+    this.save();
+    return true;
   }
-
+  setMousebind(action, button) {
+    if (!['shoot', 'aim'].includes(action) || ![0, 1, 2].includes(button)) return false;
+    const code = `Mouse${button}`;
+    if (Object.entries(this.mouseBindings).some(([key, value]) => key !== action && value === code)) return false;
+    this.mouseBindings[action] = code;
+    this.save();
+    return true;
+  }
+  save() { try { localStorage.setItem('totalburst.keybinds', JSON.stringify({ keys: this.bindings, mouse: this.mouseBindings })); } catch {} }
+  clear() { this.keys.clear(); this.jumpPressed = false; this.viewPressed = false; this.reloadPressed = false; this.slidePressed = false; }
   setBlocked(blocked) { this.blocked = Boolean(blocked); if (this.blocked) this.clear(); }
-
   clearJump() { this.jumpPressed = false; }
 }
-
