@@ -36,3 +36,4 @@ The SQL gives authenticated players access to their own stats and lets signed-in
 
 Upload this folder's contents to a repository root and select **Settings → Pages → Deploy from a branch → main → /(root)**. The site uses Three.js and Supabase's JavaScript client from CDNs, so players need an internet connection.
 
+The loading screen tracks bytes downloaded for the industrial map, all three weapon models, and the player portrait. It waits for those files and the lobby connection attempt before showing the menu; if the lobby cannot connect, it reports offline and continues in offline mode. Models and audio are saved in the browser Cache Storage, and the service worker caches the site's same-origin files for later visits. The browser only enables this persistent cache on HTTPS sites such as GitHub Pages (or on localhost).
