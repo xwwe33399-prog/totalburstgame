@@ -57,6 +57,9 @@ sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 320;
 sun.shadow.bias = -0.00015;
 scene.add(sun);
+const skySun = new THREE.Mesh(new THREE.SphereGeometry(7, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe6a3, fog: false }));
+const skyMoon = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), new THREE.MeshBasicMaterial({ color: 0xd8e3f2, fog: false }));
+scene.add(skySun, skyMoon);
 
 const lightingStops = [
   { hour: 0, sky: 0x18232e, fog: 0x27343e, sun: 0x647991, hemi: 0.35, direct: 0.08 },
@@ -85,6 +88,10 @@ function updateWorldTime(dt) {
   hemisphere.intensity = THREE.MathUtils.lerp(from.hemi, to.hemi, blend);
   const solarAngle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
   sun.position.set(Math.cos(solarAngle) * 80, Math.sin(solarAngle) * 120, 55);
+  skySun.position.set(Math.cos(solarAngle) * 80, Math.sin(solarAngle) * 120 + 90, 55);
+  skyMoon.position.set(-Math.cos(solarAngle) * 80, -Math.sin(solarAngle) * 120 + 90, -55);
+  skySun.visible = sun.intensity > 0.3;
+  skyMoon.visible = !skySun.visible;
   const minute = Math.floor((hour % 1) * 60);
   const h12 = Math.floor(hour) % 12 || 12;
   const suffix = hour < 12 ? 'AM' : 'PM';
@@ -1022,6 +1029,9 @@ function frame() {
   }
   const isIndoor = Boolean(world?.isIndoor(player.position.x, player.position.z, player.position.y));
   const timeState = updateWorldTime(dt);
+  const modelBrightness = THREE.MathUtils.clamp(0.48 + hemisphere.intensity * 0.24, 0.55, 1);
+  player.avatar.material.color.setScalar(modelBrightness);
+  remotes.setLighting(modelBrightness);
   currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor);
   ambientUpdateTimer += dt;
   if (gameStarted && ambientUpdateTimer >= 0.25) {
