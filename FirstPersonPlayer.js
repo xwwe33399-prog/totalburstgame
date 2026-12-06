@@ -30,6 +30,7 @@ export class FirstPersonPlayer {
     this.slideTime = 0;
     this.slideSpeed = 0;
     this.slideDirection = new THREE.Vector3();
+    this.slideJumpBoost = 0;
     this.direction = new THREE.Vector3();
     this.forward = new THREE.Vector3();
     this.right = new THREE.Vector3();
@@ -152,9 +153,22 @@ export class FirstPersonPlayer {
       this.stepTimer = 0;
     }
 
-    if (this.input.consumeJump() && this.grounded && !sliding) {
+    if (this.input.consumeJump() && this.grounded) {
+      if (sliding) {
+        this.slideTime = 0;
+        this.slideJumpBoost = 0.55;
+        const boost = this.slideSpeed * 0.28;
+        this.moveAxis(this.slideDirection.x * boost * dt, this.slideDirection.z * boost * dt);
+      }
       this.velocityY = JUMP_SPEED;
       this.grounded = false;
+    }
+    if (this.slideJumpBoost > 0) {
+      this.slideJumpBoost = Math.max(0, this.slideJumpBoost - dt);
+      if (moving && !this.grounded) {
+        this.direction.normalize().multiplyScalar(WALK_SPEED * 0.65 * dt);
+        this.moveAxis(this.direction.x, this.direction.z);
+      }
     }
     this.velocityY -= GRAVITY * dt;
     this.position.y += this.velocityY * dt;
