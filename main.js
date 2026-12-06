@@ -8,7 +8,7 @@ import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
 import { RemotePlayers } from './RemotePlayers.js?v=3';
-import { RainEffect } from './RainEffect.js';
+import { RainEffect } from './RainEffect.js?v=2';
 
 const loadingScreen = document.querySelector('#loading-screen');
 const loadingStage = document.querySelector('#loading-stage');
@@ -739,7 +739,7 @@ function applyRenderQuality() {
   sun.castShadow = !reduced;
   const dprCap = manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.userData.maxPixelRatio;
   renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
-  rain.setQualityEnabled(!manual && autoQualityStage < 3);
+  if (typeof rain.setQualityEnabled === 'function') rain.setQualityEnabled(!manual && autoQualityStage < 3);
   renderer.setSize(innerWidth, innerHeight);
 }
 function applyPerformanceMode() {
