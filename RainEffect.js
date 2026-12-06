@@ -31,6 +31,11 @@ export class RainEffect {
     positions[offset + 5] = z - 0.02;
   }
 
+  setQualityEnabled(enabled) {
+    this.qualityEnabled = enabled;
+    if (!enabled) this.streaks.visible = false;
+  }
+
   update(dt, indoors, nightFactor = 0) {
     this.checkIn -= dt;
     if (this.checkIn <= 0) {
@@ -49,7 +54,7 @@ export class RainEffect {
     }
     this.intensity = THREE.MathUtils.damp(this.intensity, this.targetIntensity, 0.32, dt);
     this.material.opacity = 0.19 * this.intensity;
-    this.streaks.visible = !indoors && this.intensity > 0.015;
+    this.streaks.visible = this.qualityEnabled !== false && !indoors && this.intensity > 0.015;
     if (!this.streaks.visible) return this.intensity;
     this.streaks.position.copy(this.camera.position);
     const positions = this.streaks.geometry.attributes.position.array;
@@ -71,4 +76,3 @@ export class RainEffect {
     this.material.dispose();
   }
 }
-
