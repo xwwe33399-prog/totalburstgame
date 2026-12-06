@@ -334,10 +334,10 @@ body { overscroll-behavior: none; }
 @media (hover: none) and (pointer: coarse) {
   #touch-controls { display: none; }
   #game.game-active #touch-controls { display: block; position: fixed; z-index: 8; inset: 0; pointer-events: none; }
-  #touch-stick { position: absolute; left: max(20px, env(safe-area-inset-left)); bottom: max(24px, env(safe-area-inset-bottom)); width: clamp(104px, 23vw, 150px); height: clamp(104px, 23vw, 150px); border: 2px solid #ffffff72; border-radius: 50%; background: #10182048; pointer-events: auto; touch-action: none; }
+  #touch-stick { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: clamp(92px, 27vw, 124px); height: clamp(92px, 27vw, 124px); border: 2px solid #ffffff72; border-radius: 50%; background: #10182068; pointer-events: auto; touch-action: none; }
   #touch-stick-knob { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; border: 2px solid #ffffffbd; border-radius: 50%; background: #d9e3eb48; transform: translate(0,0); margin: -19% 0 0 -19%; }
-  #touch-actions { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: min(42vw, 250px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; pointer-events: auto; }
-  #touch-actions button { min-height: clamp(38px, 7vh, 58px); padding: 5px 3px; border: 1px solid #ffffff8a; border-radius: 3px; color: #fff; background: #101820a8; font: 700 clamp(10px, 2.4vw, 13px) Arial, sans-serif; text-shadow: 0 1px 2px #000; touch-action: none; }
+  #touch-actions { position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: min(43vw, 190px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; pointer-events: auto; }
+  #touch-actions button { min-width: 0; min-height: clamp(32px, 5vh, 42px); padding: 3px 1px; border: 1px solid #ffffff8a; border-radius: 3px; color: #fff; background: #101820c9; font: 700 clamp(9px, 2.2vw, 11px) Arial, sans-serif; text-shadow: 0 1px 2px #000; touch-action: none; user-select: none; -webkit-user-select: none; }
   #touch-actions button.touch-active { background: #587d9bdd; }
   #health { left: max(10px, env(safe-area-inset-left)); top: max(52px, env(safe-area-inset-top)); bottom: auto; gap: 7px; }
   .health-info { min-width: min(155px, 38vw); }
@@ -345,18 +345,20 @@ body { overscroll-behavior: none; }
   .health-info small { font-size: 15px; }
   .health-plus { font-size: 38px; }
   .health-track { height: 10px; }
-  #ammo { right: max(12px, env(safe-area-inset-right)); bottom: max(103px, calc(env(safe-area-inset-bottom) + 96px)); font-size: clamp(18px, 5vw, 26px); }
+  #ammo { right: max(10px, env(safe-area-inset-right)); bottom: max(118px, calc(env(safe-area-inset-bottom) + 112px)); font-size: clamp(16px, 4.5vw, 22px); }
   #control-hints { display: none !important; }
-  #chat { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(154px, calc(env(safe-area-inset-bottom) + 146px)); width: auto; }
-  #chat-log { max-height: min(14vh, 100px); font-size: 12px; }
-  #chat-input { min-height: 32px; }
-  #leaderboard { top: max(10px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: min(180px, 45vw); font-size: 11px; }
-  .leaderboard-title { font-size: 12px; }
+  #chat { left: max(8px, env(safe-area-inset-left)); right: auto; bottom: max(146px, calc(env(safe-area-inset-bottom) + 138px)); width: min(48vw, 205px); max-height: 118px; overflow: hidden; }
+  #chat-log { max-height: 76px; overflow: hidden; font-size: 11px; line-height: 1.15; }
+  #chat-input { min-height: 30px; height: 30px; padding: 5px 7px; font-size: 12px; }
+  #leaderboard { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: min(142px, 38vw); max-height: 110px; overflow: hidden; font-size: 10px; }
+  .leaderboard-title { margin-bottom: 4px; font-size: 11px; }
+  .leaderboard-head, .leaderboard-row { grid-template-columns: minmax(0, 1fr) 25px 28px; gap: 3px; }
+  .leaderboard-row { padding-top: 3px; font-size: 10px; }
   #world-time { font-size: 12px; }
   #fps, #ping { font-size: 14px; }
-  .menu-card { width: min(340px, calc(100vw - 28px)); margin: 0 0 0 68px; padding: 17px; }
-  .menu-portrait { left: -78px; width: 78px; height: 130px; }
-  .menu-card h1 { font-size: clamp(20px, 6vw, 27px); }
+  .menu-card { width: min(300px, calc(100vw - 46px)); margin: 0 0 0 34px; padding: 14px; }
+  .menu-portrait { left: -40px; width: 48px; height: 86px; }
+  .menu-card h1 { font-size: clamp(18px, 5.3vw, 24px); }
   .gun-selector { left: 8px; right: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: min(220px, 42vw); max-height: 58dvh; overflow-y: auto; }
   .death-actions .menu-button { min-width: 120px; }
 }
@@ -373,4 +375,5 @@ body.mobile-fullscreen, body.mobile-fullscreen #game { position: fixed; inset: 0
 #quick-chat-panel div:hover { background: #ffffff19; }
 #quick-chat-panel kbd { color: #999; font: inherit; }
 @media (max-width: 650px) { #quick-chat-panel { left: 12px; bottom: 145px; width: min(290px, calc(100vw - 24px)); font-size: 13px; } }
+@media (hover: none) and (pointer: coarse) { #game.chat-open #touch-controls { display: none !important; } #chat-send { display: none !important; } }
 

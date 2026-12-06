@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createRenderer } from './renderer.js';
 import { loadWorld } from './loadWorld.js';
 import { FirstPersonPlayer } from './FirstPersonPlayer.js?v=2';
-import { Input } from './Input.js?v=4';
+import { Input } from './Input.js?v=5';
 import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=5';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js?v=2';
@@ -890,22 +890,18 @@ function closeChat() {
   chatInput.blur();
 }
 
-chatInput.addEventListener('pointerdown', () => { if (!chatOpen) openChat(); });
+chatInput.addEventListener('click', () => { if (!chatOpen) openChat(); });
 
 const touchStick = document.querySelector('#touch-stick');
 const touchKnob = document.querySelector('#touch-stick-knob');
-let stickPointer = null;
-touchStick.addEventListener('pointerdown', (event) => {
-  event.preventDefault();
-  stickPointer = event.pointerId;
-  touchStick.setPointerCapture(stickPointer);
-  updateTouchStick(event);
-});
-function updateTouchStick(event) {
+let moveTouchId = null;
+let lookTouchId = null;
+let previousLookTouch = null;
+function updateTouchStickAt(clientX, clientY) {
   const rect = touchStick.getBoundingClientRect();
-  const dx = event.clientX - (rect.left + rect.width / 2);
-  const dy = event.clientY - (rect.top + rect.height / 2);
-  const radius = rect.width * 0.34;
+  const dx = clientX - (rect.left + rect.width / 2);
+  const dy = clientY - (rect.top + rect.height / 2);
+  const radius = Math.max(1, rect.width * 0.42);
   const length = Math.hypot(dx, dy) || 1;
   const scale = Math.min(1, radius / length);
   const x = dx * scale;
@@ -914,58 +910,80 @@ function updateTouchStick(event) {
   input.touchSideways = x / radius;
   input.touchForward = -y / radius;
 }
-touchStick.addEventListener('pointermove', (event) => { if (event.pointerId === stickPointer) updateTouchStick(event); });
-function releaseTouchStick(event) {
-  if (event.pointerId !== stickPointer) return;
-  stickPointer = null;
+function releaseMoveTouch() {
+  moveTouchId = null;
   input.touchForward = input.touchSideways = 0;
   touchKnob.style.transform = 'translate(0, 0)';
 }
-touchStick.addEventListener('pointerup', releaseTouchStick);
-touchStick.addEventListener('pointercancel', releaseTouchStick);
-document.querySelectorAll('[data-touch]').forEach((button) => {
-  const action = button.dataset.touch;
-  button.addEventListener('pointerdown', (event) => {
+function findTouch(list, id) { for (const touch of list) if (touch.identifier === id) return touch; return null; }
+function onTouchStart(event) {
+  if (!gameStarted || pauseMenuOpen) return;
+  for (const touch of event.changedTouches) {
+    const target = document.elementFromPoint(touch.clientX, touch.clientY);
+    if (target?.closest('#touch-stick') && moveTouchId === null) {
+      moveTouchId = touch.identifier;
+      event.preventDefault();
+      updateTouchStickAt(touch.clientX, touch.clientY);
+    } else if (target?.closest('#touch-controls, #chat, #leaderboard, #player-list, #pause-menu, #settings-menu')) {
+      continue;
+    } else if (touch.clientX >= innerWidth * 0.48 && lookTouchId === null) {
+      lookTouchId = touch.identifier;
+      previousLookTouch = { x: touch.clientX, y: touch.clientY };
+      event.preventDefault();
+    }
+  }
+}
+function onTouchMove(event) {
+  if (moveTouchId === null && lookTouchId === null) return;
+  const movement = findTouch(event.touches, moveTouchId);
+  if (movement) { updateTouchStickAt(movement.clientX, movement.clientY); event.preventDefault(); }
+  const look = findTouch(event.touches, lookTouchId);
+  if (look && previousLookTouch) {
+    player.look((look.clientX - previousLookTouch.x) * 2.2, (look.clientY - previousLookTouch.y) * 2.2);
+    previousLookTouch = { x: look.clientX, y: look.clientY };
     event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    button.classList.add('touch-active');
-    if (action === 'shoot') { weaponSystem.fireHeld = true; weaponSystem.shoot(); }
-    else if (action === 'aim') player.isAiming = true;
-    else if (action === 'jump' || action === 'slide' || action === 'reload') input.setTouchAction(action, true);
-    else input.setTouchAction(action, true);
-  });
-  const end = () => {
-    button.classList.remove('touch-active');
-    if (action === 'shoot') weaponSystem.fireHeld = false;
-    else if (action === 'aim') player.isAiming = false;
-    else input.setTouchAction(action, false);
-  };
-  button.addEventListener('pointerup', end);
-  button.addEventListener('pointercancel', end);
-});
+  }
+}
+function onTouchEnd(event) {
+  if (findTouch(event.changedTouches, moveTouchId)) releaseMoveTouch();
+  if (findTouch(event.changedTouches, lookTouchId)) { lookTouchId = null; previousLookTouch = null; }
+}
+document.addEventListener('touchstart', onTouchStart, { passive: false });
+document.addEventListener('touchmove', onTouchMove, { passive: false });
+document.addEventListener('touchend', onTouchEnd, { passive: false });
+document.addEventListener('touchcancel', onTouchEnd, { passive: false });
 
-let lookPointer = null;
-let lastLookX = 0;
-let lastLookY = 0;
-renderer.domElement.addEventListener('pointerdown', (event) => {
-  if (!event.pointerType || event.pointerType === 'mouse' || !gameStarted || pauseMenuOpen) return;
-  if (event.clientX < innerWidth * 0.42) return;
-  lookPointer = event.pointerId;
-  lastLookX = event.clientX;
-  lastLookY = event.clientY;
-  renderer.domElement.setPointerCapture?.(event.pointerId);
+const touchHeld = new Set();
+function startTouchAction(button) {
+  const action = button.dataset.touch;
+  if (touchHeld.has(action)) return;
+  touchHeld.add(action);
+  button.classList.add('touch-active');
+  if (action === 'shoot') { weaponSystem.fireHeld = true; weaponSystem.shoot(); }
+  else if (action === 'aim') player.isAiming = true;
+  else if (action === 'flashlight') flashlight.visible = !flashlight.visible;
+  else input.setTouchAction(action, true);
+}
+function stopTouchAction(button) {
+  const action = button.dataset.touch;
+  touchHeld.delete(action);
+  button.classList.remove('touch-active');
+  if (action === 'shoot') weaponSystem.fireHeld = false;
+  else if (action === 'aim') player.isAiming = false;
+  else input.setTouchAction(action, false);
+}
+document.querySelectorAll('[data-touch]').forEach((button) => {
+  button.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'touch') return;
+    event.preventDefault();
+    startTouchAction(button);
+  });
+  button.addEventListener('pointerup', (event) => { if (event.pointerType !== 'touch') stopTouchAction(button); });
+  button.addEventListener('pointercancel', (event) => { if (event.pointerType !== 'touch') stopTouchAction(button); });
+  button.addEventListener('touchstart', (event) => { event.preventDefault(); startTouchAction(button); }, { passive: false });
+  button.addEventListener('touchend', (event) => { event.preventDefault(); stopTouchAction(button); }, { passive: false });
+  button.addEventListener('touchcancel', () => stopTouchAction(button), { passive: true });
 });
-renderer.domElement.addEventListener('pointermove', (event) => {
-  if (event.pointerId !== lookPointer || !gameStarted || pauseMenuOpen) return;
-  const dx = event.clientX - lastLookX;
-  const dy = event.clientY - lastLookY;
-  lastLookX = event.clientX;
-  lastLookY = event.clientY;
-  player.look(dx * 1.5, dy * 1.5);
-});
-const releaseLook = (event) => { if (event.pointerId === lookPointer) lookPointer = null; };
-renderer.domElement.addEventListener('pointerup', releaseLook);
-renderer.domElement.addEventListener('pointercancel', releaseLook);
 
 document.addEventListener('keydown', (event) => {
   if (gameStarted && !pauseMenuOpen && !chatOpen && !player.isDead && event.code === 'KeyZ' && !event.repeat) {
