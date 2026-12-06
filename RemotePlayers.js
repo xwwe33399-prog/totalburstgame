@@ -98,5 +98,8 @@ export class RemotePlayers {
       z: remote.sprite.position.z,
     }));
   }
-}
 
+  get(id) {
+    return this.players.get(id)?.state || null;
+  }
+}
