@@ -50,10 +50,15 @@ export class FirstPersonPlayer {
 
     const texture = new THREE.Texture();
     texture.colorSpace = THREE.SRGBColorSpace;
+    texture.flipY = false;
     this.avatar = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
     this.avatar.scale.set(1.6, this.avatarHeight, 1);
     this.avatar.layers.set(1);
     this.scene.add(this.avatar);
+    this.avatarShadow = new THREE.Mesh(new THREE.CircleGeometry(0.58, 18), new THREE.MeshBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.28, depthWrite: false }));
+    this.avatarShadow.rotation.x = -Math.PI / 2;
+    this.avatarShadow.position.y = 0.018;
+    this.scene.add(this.avatarShadow);
     this.camera.layers.set(0);
     const avatarUrl = new URL('./player.png', import.meta.url);
     this.avatarReady = fetchAssetArrayBuffer(avatarUrl, onAvatarProgress).then(async (data) => {
@@ -212,6 +217,7 @@ export class FirstPersonPlayer {
     this.avatarHeight += (targetHeight - this.avatarHeight) * alpha;
     this.avatar.scale.y = this.avatarHeight;
     this.avatar.position.set(this.position.x, this.position.y + this.avatarHeight * 0.5, this.position.z);
+    this.avatarShadow.position.set(this.position.x, this.position.y + 0.018, this.position.z);
   }
 
   updateCamera() {
