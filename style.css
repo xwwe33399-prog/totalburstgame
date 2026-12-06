@@ -250,6 +250,19 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 .death-card p { margin: 2px 0; color: #e0e5e9; }
 #death-killer { position: fixed; top: 18%; left: 50%; width: min(90vw, 520px); transform: translateX(-50%); text-align: center; font-size: 19px; font-weight: 700; text-shadow: 0 2px 6px #000d; }
 .death-hint { font-size: 12px; color: #b7c1ca !important; }
+#pause-menu { place-items: center start; padding-left: clamp(20px, 8vw, 130px); background: transparent; }
+#death-menu { display: grid; place-items: start center; padding-top: 12vh; background: transparent; pointer-events: none; }
+#death-menu .death-card { display: contents; }
+#death-killer { display: none; position: fixed; top: 10%; left: 50%; transform: translateX(-50%); width: min(94vw, 900px); color: #ed3934; font-size: clamp(30px, 5vw, 58px); font-weight: 900; text-align: center; text-transform: uppercase; text-shadow: 0 2px 8px #000e; }
+#game.death-cam:not(.death-cam-finished) #death-killer { display: block; }
+.death-overview { display: none; position: fixed; top: 16%; left: 50%; transform: translateX(-50%); width: min(650px, calc(100vw - 32px)); padding: 22px 26px; background: #101820a8; border-radius: 4px; text-align: center; pointer-events: auto; }
+#game.death-cam-finished .death-overview { display: block; }
+.death-overview h2 { margin: 0 0 16px; font-size: 19px; letter-spacing: .12em; }
+.session-stats { display: flex; justify-content: center; gap: clamp(20px, 5vw, 64px); padding: 14px 0 20px; color: #e4e9ed; }
+.session-stats span { display: grid; gap: 5px; }
+.session-stats b { font-size: 22px; }
+.death-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
+.death-actions .menu-button { width: auto; min-width: 150px; }
 @media (max-width: 780px) {
   .gun-selector { top: auto; right: 8px; bottom: 58px; width: min(225px, 42vw); max-height: 68vh; transform: none; padding: 9px; }
   .weapon-card { padding: 6px; }
