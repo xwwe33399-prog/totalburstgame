@@ -2,6 +2,16 @@
 html, body, #game, #view { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #fff; }
 #view canvas { display: block; width: 100%; height: 100%; cursor: none; }
+#loading-screen { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: #617894; color: #e7edf5; text-align: center; }
+#loading-screen.loading-hidden { display: none; }
+.loading-content { width: min(320px, 85vw); display: grid; justify-items: center; gap: 11px; color: #d7e0eb; font-size: 15px; }
+#loading-stage { font-size: 16px; }
+#loading-bar { width: 100%; height: 9px; appearance: none; border: 0; border-radius: 8px; overflow: hidden; background: #34445c; }
+#loading-bar::-webkit-progress-bar { background: #34445c; border-radius: 8px; }
+#loading-bar::-webkit-progress-value { background: #97a8c0; border-radius: 8px; transition: width 120ms linear; }
+#loading-bar::-moz-progress-bar { background: #97a8c0; border-radius: 8px; }
+#loading-bytes { color: #c1ccda; font-size: 13px; font-variant-numeric: tabular-nums; }
+#loading-connection { color: #d7e0eb; font-size: 13px; }
 #hud { position: fixed; inset: 14px auto auto 16px; z-index: 2; color: #fff; text-shadow: 0 1px 3px #000b; pointer-events: none; user-select: none; }
 #fps, #ping { font-size: 18px; line-height: 1.25; font-weight: 500; }
 #ping { color: #d7dce1; }
@@ -176,6 +186,7 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 #game.pause-open #chat { display: none !important; }
 #game:not(.pause-open) #chat { display: block; }
 #game:not(.game-active) #chat { display: block !important; }
+#game:not(.boot-complete) #chat { display: none !important; }
 #game #chat-form { display: none; }
 #game #chat.chat-open #chat-form { display: flex; }
 #chat { z-index: 6; pointer-events: auto; bottom: 24px; }
@@ -191,6 +202,7 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 @media (max-width: 650px) { #health { top: 58px; left: 12px; bottom: auto; } }
 
 .gun-selector {
+  display: none;
   position: fixed;
   z-index: 7;
   top: 50%;
@@ -232,6 +244,7 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 .gun-picker-back { display: none; width: 100%; padding: 8px; color: white; background: #39434a; border: 1px solid #858f95; cursor: pointer; }
 #game.game-active:not(.gun-choice-open) #gun-selector { display: none; }
 #game.gun-choice-open #gun-selector { display: block; z-index: 12; }
+#game.boot-complete:not(.game-active) #gun-selector { display: block; }
 #game.gun-choice-open #gun-picker-back { display: block; }
 #game.gun-choice-open #death-menu { background: #070b1099; }
 .death-card p { margin: 2px 0; color: #e0e5e9; }
@@ -243,4 +256,3 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
   .weapon-art { height: 34px; }
   .weapon-stats, .weapon-speed { font-size: 10px; }
 }
-
