@@ -3,12 +3,42 @@ import { createRenderer } from './renderer.js';
 import { loadWorld } from './loadWorld.js';
 import { FirstPersonPlayer } from './FirstPersonPlayer.js';
 import { Input } from './Input.js';
-import { loadWeapon, animateWeapon } from './WeaponModel.js';
+import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
 import { RemotePlayers } from './RemotePlayers.js';
 import { RainEffect } from './RainEffect.js';
+
+const loadingScreen = document.querySelector('#loading-screen');
+const loadingStage = document.querySelector('#loading-stage');
+const loadingBar = document.querySelector('#loading-bar');
+const loadingBytes = document.querySelector('#loading-bytes');
+const loadingConnection = document.querySelector('#loading-connection');
+const loadingAssets = new Map([
+  ['world', { loaded: 0, total: 6974476 }],
+  ['pistol', { loaded: 0, total: 430932 }],
+  ['shotgun', { loaded: 0, total: 337604 }],
+  ['minigun', { loaded: 0, total: 2182352 }],
+  ['avatar', { loaded: 0, total: 677454 }],
+]);
+function updateLoadingProgress(name, progress) {
+  const asset = loadingAssets.get(name);
+  if (!asset) return;
+  asset.loaded = progress.loaded || 0;
+  if (progress.total > 0) asset.total = progress.total;
+  const loaded = [...loadingAssets.values()].reduce((sum, item) => sum + item.loaded, 0);
+  const total = [...loadingAssets.values()].reduce((sum, item) => sum + item.total, 0);
+  const percent = total ? Math.min(100, loaded / total * 100) : 0;
+  loadingBar.value = percent;
+  loadingBar.style.setProperty('--load-progress', `${percent}%`);
+  loadingBytes.textContent = `${(loaded / 1_000_000).toFixed(1)} MB / ${(total / 1_000_000).toFixed(1)} MB`;
+}
+function showLoadingError(error) {
+  console.error('Could not finish loading TOTALBURST:', error);
+  loadingStage.textContent = 'Could not load the game';
+  loadingConnection.textContent = 'Check your connection, then refresh to try again.';
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ab0b4);
@@ -70,7 +100,7 @@ const controls = { isLocked: false };
 const input = new Input();
 const audio = new SpatialAudio(camera);
 void audio.preload();
-const player = new FirstPersonPlayer(camera, controls, input, scene, audio);
+const player = new FirstPersonPlayer(camera, controls, input, scene, audio, (progress) => updateLoadingProgress('avatar', progress));
 const remotes = new RemotePlayers(scene, player.avatar.material.map);
 camera.layers.enable(1); // The menu camera can show the local and remote player sprites.
 
@@ -890,40 +920,63 @@ function updatePingColor() {
 }
 
 async function connectLobby() {
+  loadingConnection.textContent = 'Connecting to the lobby…';
   try {
     await network.connect(usernameInput.value);
     usernameInput.value = network.username;
     chatLog.querySelector('.chat-placeholder')?.remove();
     restoreBulletMarks(await network.loadBulletHoles());
     await network.updatePing();
+    loadingConnection.textContent = 'Lobby connected';
   } catch (error) {
     console.warn('TOTALBURST lobby is not ready:', error);
     onlineCount.textContent = 'Players online: Offline';
     pingLabel.dataset.state = 'offline';
     appendChat('', 'Lobby offline — enable anonymous sign-ins and run setup.sql.', true);
+    loadingConnection.textContent = 'Lobby is offline — continuing in offline mode';
   }
 }
-void connectLobby();
 
 async function loadGameWorld() {
+  loadingStage.textContent = 'Loading map and models…';
+  world = await loadWorld(scene, (progress) => updateLoadingProgress('world', progress));
+  loadingStage.textContent = 'Preparing map…';
+  player.setWorld(world);
+  const size = world.bounds.getSize(new THREE.Vector3());
+  const center = world.bounds.getCenter(new THREE.Vector3());
+  menuBounds = {
+    center,
+    radius: Math.max(size.x, size.z) * 0.62,
+    height: Math.max(size.y * 0.9, 36),
+  };
+  await Promise.all([
+    preloadWeaponAssets((kind, progress) => updateLoadingProgress(kind, progress)),
+    player.avatarReady,
+  ]);
+  weaponModel = await loadWeapon(camera, selectedWeapon);
+  player.setWeapon(weaponModel);
+  weaponModel.visible = false;
+}
+
+async function bootGame() {
   try {
-    world = await loadWorld(scene);
-    player.setWorld(world);
-    const size = world.bounds.getSize(new THREE.Vector3());
-    const center = world.bounds.getCenter(new THREE.Vector3());
-    menuBounds = {
-      center,
-      radius: Math.max(size.x, size.z) * 0.62,
-      height: Math.max(size.y * 0.9, 36),
-    };
-    weaponModel = await loadWeapon(camera, selectedWeapon);
-    player.setWeapon(weaponModel);
-    weaponModel.visible = false;
+    await Promise.all([loadGameWorld(), connectLobby()]);
+    loadingBar.value = 100;
+    loadingBytes.textContent = `${( [...loadingAssets.values()].reduce((sum, item) => sum + item.loaded, 0) / 1_000_000).toFixed(1)} MB / ${( [...loadingAssets.values()].reduce((sum, item) => sum + item.total, 0) / 1_000_000).toFixed(1)} MB`;
+    loadingStage.textContent = 'Ready';
+    window.setTimeout(() => {
+      loadingScreen.classList.add('loading-hidden');
+      menu.classList.remove('menu-hidden');
+      gameRoot.classList.add('boot-complete');
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register(new URL('./service-worker.js', import.meta.url)).catch((error) => console.warn('Asset cache worker unavailable:', error));
+      }
+    }, 250);
   } catch (error) {
-    console.error('Could not load the game world or pistol:', error);
+    showLoadingError(error);
   }
 }
-void loadGameWorld();
+void bootGame();
 
 const clock = new THREE.Clock();
 let fpsFrames = 0;
@@ -1028,4 +1081,3 @@ function leaveLobby() {
 }
 addEventListener('pagehide', leaveLobby, { once: true });
 addEventListener('beforeunload', leaveLobby, { once: true });
-
