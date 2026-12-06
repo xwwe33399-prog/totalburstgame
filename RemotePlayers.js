@@ -9,6 +9,7 @@ export class RemotePlayers {
   }
 
   setLighting(value) {
+    if (Math.abs(value - this.lighting) < 0.008) return;
     this.lighting = value;
     for (const remote of this.players.values()) remote.sprite.material.color.setScalar(value);
   }
