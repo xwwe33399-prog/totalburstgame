@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 
 export function createRenderer(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const lowMemory = (navigator.deviceMemory || 8) <= 4;
+  const renderer = new THREE.WebGLRenderer({ antialias: !lowMemory, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lowMemory ? 1.25 : 1.65));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.12;
   container.appendChild(renderer.domElement);
   return renderer;
 }
-
