@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchAssetArrayBuffer } from './AssetLoader.js';
 
 const WALK_SPEED = 8.5;
 const CROUCH_SPEED = 4.5;
@@ -10,7 +11,7 @@ const JUMP_SPEED = 8.5;
 const SLIDE_DURATION = 0.72;
 
 export class FirstPersonPlayer {
-  constructor(camera, controls, input, scene, audio) {
+  constructor(camera, controls, input, scene, audio, onAvatarProgress = () => {}) {
     this.camera = camera;
     this.controls = controls;
     this.input = input;
@@ -47,13 +48,30 @@ export class FirstPersonPlayer {
     this.isSliding = false;
     this.camera.rotation.order = 'YXZ';
 
-    const texture = new THREE.TextureLoader().load(new URL('./player.png', import.meta.url).href);
+    const texture = new THREE.Texture();
     texture.colorSpace = THREE.SRGBColorSpace;
     this.avatar = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
     this.avatar.scale.set(1.6, this.avatarHeight, 1);
     this.avatar.layers.set(1);
     this.scene.add(this.avatar);
     this.camera.layers.set(0);
+    const avatarUrl = new URL('./player.png', import.meta.url);
+    this.avatarReady = fetchAssetArrayBuffer(avatarUrl, onAvatarProgress).then(async (data) => {
+      if ('createImageBitmap' in globalThis) {
+        texture.image = await createImageBitmap(new Blob([data], { type: 'image/png' }));
+      } else {
+        const image = new Image();
+        const objectUrl = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = reject;
+          image.src = objectUrl;
+        });
+        URL.revokeObjectURL(objectUrl);
+        texture.image = image;
+      }
+      texture.needsUpdate = true;
+    });
   }
 
   setWeapon(weapon) {
@@ -224,4 +242,3 @@ export class FirstPersonPlayer {
     }
   }
 }
-
