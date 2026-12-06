@@ -7,7 +7,7 @@ import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
-import { RemotePlayers } from './RemotePlayers.js';
+import { RemotePlayers } from './RemotePlayers.js?v=2';
 import { RainEffect } from './RainEffect.js';
 
 const loadingScreen = document.querySelector('#loading-screen');
