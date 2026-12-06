@@ -28,14 +28,18 @@ export async function loadWeapon(camera, kind = 'pistol') {
   const size = box.getSize(new THREE.Vector3());
   const longestSide = Math.max(size.x, size.y, size.z, 0.01);
   const targetLength = kind === 'minigun' ? 0.92 : kind === 'shotgun' ? 0.96 : 0.8;
-  weapon.scale.setScalar(targetLength / longestSide);
+  const scale = targetLength / longestSide;
+  weapon.scale.setScalar(scale);
   weapon.rotation.y = Math.PI / 2;
+  weapon.updateMatrixWorld(true);
+  const placedBounds = new THREE.Box3().setFromObject(weapon);
+  const modelCenter = placedBounds.getCenter(new THREE.Vector3());
   const positions = {
     pistol: [0.34, -0.27, -0.55],
     shotgun: [0.38, -0.29, -0.60],
     minigun: [0.42, -0.34, -0.62],
   };
-  weapon.position.set(...positions[kind]);
+  weapon.position.set(...positions[kind]).sub(modelCenter);
   weapon.userData.isWeaponModel = true;
   weapon.userData.basePosition = weapon.position.clone();
   weapon.userData.baseRotationY = weapon.rotation.y;
@@ -43,7 +47,19 @@ export async function loadWeapon(camera, kind = 'pistol') {
   weapon.userData.bobTime = 0;
   weapon.userData.kind = kind;
   weapon.traverse((object) => {
-    if (object.isMesh) { object.castShadow = true; object.receiveShadow = true; }
+    object.visible = true;
+    object.layers.set(0);
+    if (object.isMesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+      object.frustumCulled = false;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!material) continue;
+        material.side = THREE.DoubleSide;
+        material.needsUpdate = true;
+      }
+    }
   });
   camera.add(weapon);
   return weapon;
