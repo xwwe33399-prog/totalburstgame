@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchAssetArrayBuffer } from './AssetLoader.js';
 
 const MAP_URL = new URL('./low_poly_industrial_zone.glb', import.meta.url);
 
-export async function loadWorld(scene) {
-  const gltf = await new GLTFLoader().loadAsync(MAP_URL.href);
+export async function loadWorld(scene, onProgress = () => {}) {
+  const data = await fetchAssetArrayBuffer(MAP_URL, onProgress);
+  const gltf = await new GLTFLoader().parseAsync(data, new URL('.', MAP_URL).href);
   const map = gltf.scene;
   // The GLB already carries its Z-up to Y-up conversion in its node transforms.
   map.traverse((object) => {
@@ -91,4 +93,3 @@ export async function loadWorld(scene) {
     },
   };
 }
-
