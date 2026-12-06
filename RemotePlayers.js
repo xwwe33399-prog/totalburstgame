@@ -5,6 +5,12 @@ export class RemotePlayers {
     this.scene = scene;
     this.avatarTexture = avatarTexture;
     this.players = new Map();
+    this.lighting = 1;
+  }
+
+  setLighting(value) {
+    this.lighting = value;
+    for (const remote of this.players.values()) remote.sprite.material.color.setScalar(value);
   }
 
   updateState(state) {
@@ -12,6 +18,7 @@ export class RemotePlayers {
     let remote = this.players.get(state.user_id);
     if (!remote) {
       const material = new THREE.SpriteMaterial({ map: this.avatarTexture, transparent: true });
+      material.color.setScalar(this.lighting);
       const sprite = new THREE.Sprite(material);
       sprite.layers.set(0);
       sprite.scale.set(1.6, 2.1, 1);
@@ -86,4 +93,3 @@ export class RemotePlayers {
     }));
   }
 }
-
