@@ -43,7 +43,7 @@ export async function loadWeapon(camera, kind = 'pistol') {
   weapon.userData.bobTime = 0;
   weapon.userData.kind = kind;
   weapon.traverse((object) => {
-    if (object.isMesh) { object.castShadow = false; object.receiveShadow = false; }
+    if (object.isMesh) { object.castShadow = true; object.receiveShadow = true; }
   });
   camera.add(weapon);
   return weapon;
