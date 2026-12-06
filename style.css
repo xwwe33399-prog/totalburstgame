@@ -31,7 +31,7 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 .leaderboard-row { padding-top: 6px; overflow: hidden; }
 .leaderboard-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .leaderboard-empty { padding-top: 8px; color: #aeb8c2; }
-#chat { position: fixed; z-index: 2; right: 16px; bottom: 68px; width: min(320px, calc(100vw - 32px)); padding: 10px; background: #14202bc9; border: 1px solid #ffffff22; border-radius: 6px; }
+#chat { position: fixed; z-index: 2; right: 16px; bottom: 176px; width: min(320px, calc(100vw - 32px)); padding: 10px; background: #14202bc9; border: 1px solid #ffffff22; border-radius: 6px; }
 #chat-log { height: 126px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.25; color: #e9edf0; }
 .chat-message { overflow-wrap: anywhere; }
 .chat-name { color: #a8c6e2; font-weight: 700; }
@@ -298,4 +298,10 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
   .weapon-card { padding: 6px; }
   .weapon-art { height: 34px; }
   .weapon-stats, .weapon-speed { font-size: 10px; }
+}
+
+/* Keep chat clear of the health readout and control hints. */
+#chat { bottom: 230px; }
+@media (max-width: 650px) {
+  #chat { left: 8px; right: auto; bottom: 205px; width: min(320px, calc(100vw - 16px)); }
 }
