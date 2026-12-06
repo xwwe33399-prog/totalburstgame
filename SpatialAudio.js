@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchAssetArrayBuffer } from './AssetLoader.js';
 
 const FILES = {
   shot: '9mm-shot.mp3',
@@ -108,11 +109,7 @@ export class SpatialAudio {
     if (!file || this.buffers.has(name)) return this.buffers.get(name);
     if (!this.loading.has(name)) {
       const url = new URL(`./${file}`, import.meta.url);
-      const pending = fetch(url)
-        .then((response) => {
-          if (!response.ok) throw new Error(`Could not load sound ${file}: ${response.status}`);
-          return response.arrayBuffer();
-        })
+      const pending = fetchAssetArrayBuffer(url)
         .then((data) => this.context.decodeAudioData(data))
         .then((buffer) => {
           this.buffers.set(name, buffer);
@@ -194,4 +191,3 @@ export class SpatialAudio {
     }
   }
 }
-
