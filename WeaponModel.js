@@ -1,16 +1,23 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPONS } from './WeaponSystem.js';
+import { fetchAssetArrayBuffer } from './AssetLoader.js';
 
 const loader = new GLTFLoader();
 const models = new Map();
 
-async function loadAsset(kind) {
+async function loadAsset(kind, onProgress = () => {}) {
   if (!models.has(kind)) {
     const url = new URL(`./${WEAPONS[kind].model}`, import.meta.url);
-    models.set(kind, loader.loadAsync(url.href).then((gltf) => gltf.scene));
+    models.set(kind, fetchAssetArrayBuffer(url, onProgress)
+      .then((data) => loader.parseAsync(data, new URL('.', url).href))
+      .then((gltf) => gltf.scene));
   }
   return models.get(kind);
+}
+
+export async function preloadWeaponAssets(onProgress = () => {}) {
+  await Promise.all(Object.keys(WEAPONS).map((kind) => loadAsset(kind, (progress) => onProgress(kind, progress))));
 }
 
 export async function loadWeapon(camera, kind = 'pistol') {
@@ -57,4 +64,3 @@ export function animateWeapon(weapon, dt, player) {
   weapon.rotation.y = data.baseRotationY + sway * 0.008;
   weapon.rotation.x = -data.recoil * 0.06;
 }
-
