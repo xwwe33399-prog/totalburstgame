@@ -128,3 +128,26 @@ create trigger touch_player_stats_updated_at
   before update on public.player_stats
   for each row execute function public.touch_player_stats_updated_at();
 
+create or replace function public.claim_player_username(requested_username text)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  current_user_id uuid := auth.uid();
+  base_name text;
+  chosen_name text;
+  suffix integer := 1;
+begin
+  if current_user_id is null then raise exception 'Sign in required'; end if;
+  base_name := left(regexp_replace(trim(coalesce(requested_username, '')), '[^[:alnum:] _-]', '', 'g'), 16);
+  if base_name = '' then base_name := 'Player'; end if;
+  chosen_name := base_name;
+  while exists (select 1 from public.player_stats where lower(username) = lower(chosen_name) and user_id <> current_user_id) loop
+    suffix := suffix + 1;
+    chosen_name := left(base_name, 16 - length(suffix::text) - 1) || '_' || suffix::text;
+  end loop;
+  insert into public.player_stats(user_id, username) values(current_user_id, chosen_name)
+  on conflict(user_id) do update set username = excluded.username;
+  return chosen_name;
+end;
+$$;
+revoke all on function public.claim_player_username(text) from public, anon;
+grant execute on function public.claim_player_username(text) to authenticated;
