@@ -26,7 +26,7 @@ self.addEventListener('fetch', (event) => {
     if (request.mode === 'navigate') {
       try {
         const fresh = await fetch(request);
-        if (fresh.ok) await cache.put(request, fresh.clone());
+        if (fresh.ok) await cache.put(request, fresh.clone()).catch(() => {});
         return fresh;
       } catch {
         return (await cache.match(request)) || (await cache.match('./index.html')) || Response.error();
@@ -35,7 +35,8 @@ self.addEventListener('fetch', (event) => {
     const cached = await cache.match(request);
     if (cached) return cached;
     const fresh = await fetch(request);
-    if (fresh.ok && fresh.type === 'basic') await cache.put(request, fresh.clone());
+    if (fresh.ok && fresh.type === 'basic') await cache.put(request, fresh.clone()).catch(() => {});
     return fresh;
   })());
 });
+
