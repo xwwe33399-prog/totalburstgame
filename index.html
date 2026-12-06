@@ -18,7 +18,7 @@
     <meta name="twitter:image" content="https://xwwe33399-prog.github.io/totalburstgame/discord-preview.png" />
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
-    <link rel="stylesheet" href="./style.css?v=17" />
+    <link rel="stylesheet" href="./style.css?v=18" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -39,10 +39,12 @@
         <div id="fps">FPS: --</div>
         <div id="ping" data-state="offline">PING: --</div>
         <div id="world-time" aria-label="World time">12:00 PM</div>
-        <div id="health"><span>HP</span><div class="health-track"><div class="health-fill"></div></div></div>
+        <div id="health"><span class="health-plus">+</span><div class="health-info"><strong><b id="health-number">100</b> <small>HP</small></strong><div class="health-track"><div class="health-fill"></div></div></div></div>
         <div id="ammo">AMMO 12/12</div>
       </div>
       <div id="damage-flash" aria-hidden="true"></div>
+      <div id="slide-effect" aria-hidden="true"></div>
+      <div id="control-hints"><div><kbd id="hint-chat">ENTER</kbd> TO USE CHAT</div><div><kbd id="hint-forward">W</kbd><kbd id="hint-left">A</kbd><kbd id="hint-backward">S</kbd><kbd id="hint-right">D</kbd> MOVE <kbd id="hint-jump">SPACE</kbd> JUMP</div><div><kbd id="hint-slide">L SHIFT</kbd> SLIDE <kbd id="hint-crouch">L CTRL</kbd> CROUCH <kbd id="hint-reload">R</kbd> RELOAD</div><div><kbd id="hint-shoot">LMB</kbd>/<kbd id="hint-shoot-key">K</kbd> SHOOT <kbd id="hint-aim">RMB</kbd>/<kbd id="hint-aim-key">L</kbd> ADS <kbd id="hint-view">Z</kbd> CHANGE VIEW</div></div>
       <div id="hit-marker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div id="kill-banner" aria-live="polite" aria-atomic="true">
         <strong id="kill-title"></strong>
@@ -123,20 +125,30 @@
         <div class="modal-card settings-card">
           <div class="modal-kicker">PREFERENCES</div>
           <h2>SETTINGS</h2>
-          <label class="setting-row"><span>Mouse sensitivity <output id="sensitivity-value">1.0x</output></span><input id="sensitivity-setting" type="range" min="0.3" max="3" step="0.1" value="1"></label>
-          <label class="setting-row"><span>Master volume <output id="master-volume-value">65%</output></span><input id="master-volume-setting" type="range" min="0" max="1" step="0.05" value="0.65"></label>
-          <label class="setting-row"><span>Gun sounds <output id="gun-volume-value">100%</output></span><input id="gun-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
-          <label class="setting-row"><span>Ambient rain <output id="ambient-volume-value">45%</output></span><input id="ambient-volume-setting" type="range" min="0" max="1" step="0.05" value="0.45"></label>
-          <label class="setting-row"><span>Footsteps and slide <output id="footsteps-volume-value">100%</output></span><input id="footsteps-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
-          <label class="setting-row"><span>Reload sound <output id="reload-volume-value">100%</output></span><input id="reload-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
-          <label class="setting-row"><span>Field of view <output id="fov-value">65°</output></span><input id="fov-setting" type="range" min="50" max="100" step="1" value="65"></label>
-          <label class="setting-row"><span>FPS cap</span><select id="fps-cap-setting"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120" selected>120 FPS</option><option value="180">180 FPS</option><option value="240">240 FPS</option><option value="0">Unlimited</option></select></label>
-          <label class="setting-toggle"><span>Performance mode</span><input id="performance-mode-setting" type="checkbox"><small>Turns off shadows and lowers render resolution when needed.</small></label>
+          <nav class="settings-tabs" aria-label="Settings categories">
+            <button type="button" class="settings-tab active" data-settings-tab="game">GAME</button>
+            <button type="button" class="settings-tab" data-settings-tab="audio">AUDIO</button>
+            <button type="button" class="settings-tab" data-settings-tab="keys">KEYBINDS</button>
+          </nav>
+          <div class="settings-panel active" data-settings-panel="game">
+            <label class="setting-row"><span>Mouse sensitivity <output id="sensitivity-value">1.0x</output></span><input id="sensitivity-setting" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+            <label class="setting-row"><span>Field of view <output id="fov-value">65°</output></span><input id="fov-setting" type="range" min="50" max="100" step="1" value="65"></label>
+            <label class="setting-row"><span>FPS cap</span><select id="fps-cap-setting"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120" selected>120 FPS</option><option value="180">180 FPS</option><option value="240">240 FPS</option><option value="0">Unlimited</option></select></label>
+            <label class="setting-toggle"><span>Performance mode</span><input id="performance-mode-setting" type="checkbox"><small>Turns off shadows and lowers render resolution when needed.</small></label>
+          </div>
+          <div class="settings-panel" data-settings-panel="audio">
+            <label class="setting-row"><span>Master volume <output id="master-volume-value">65%</output></span><input id="master-volume-setting" type="range" min="0" max="1" step="0.05" value="0.65"></label>
+            <label class="setting-row"><span>Gun sounds <output id="gun-volume-value">100%</output></span><input id="gun-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+            <label class="setting-row"><span>Ambient rain <output id="ambient-volume-value">45%</output></span><input id="ambient-volume-setting" type="range" min="0" max="1" step="0.05" value="0.45"></label>
+            <label class="setting-row"><span>Footsteps and slide <output id="footsteps-volume-value">100%</output></span><input id="footsteps-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+            <label class="setting-row"><span>Reload sound <output id="reload-volume-value">100%</output></span><input id="reload-volume-setting" type="range" min="0" max="1" step="0.05" value="1"></label>
+          </div>
+          <div class="settings-panel" data-settings-panel="keys"><p class="keybind-help">Select a binding, then press a key or mouse button.</p><div id="keybind-list"></div></div>
           <button id="fullscreen-button" class="menu-button secondary" type="button">ENTER FULLSCREEN</button>
           <button id="back-pause-button" class="menu-button" type="button">BACK</button>
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=24"></script>
+    <script type="module" src="./main.js?v=26"></script>
   </body>
 </html>
