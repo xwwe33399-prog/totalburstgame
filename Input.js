@@ -1,7 +1,7 @@
 const DEFAULTS = {
   forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD',
   jump: 'Space', crouch: 'ControlLeft', slide: 'ShiftLeft', reload: 'KeyR',
-  view: 'KeyZ', chat: 'Enter', shootKey: 'KeyK', aimKey: 'KeyL',
+  view: 'KeyV', chat: 'Enter', shootKey: 'KeyK', aimKey: 'KeyL',
 };
 
 export class Input {
@@ -20,13 +20,14 @@ export class Input {
     try {
       const saved = JSON.parse(localStorage.getItem('totalburst.keybinds') || '{}');
       for (const [action, code] of Object.entries(saved.keys || {})) if (action in DEFAULTS && typeof code === 'string') this.bindings[action] = code;
+      if (this.bindings.view === 'KeyZ') this.bindings.view = 'KeyV';
       for (const action of ['shoot', 'aim']) if (['Mouse0', 'Mouse1', 'Mouse2'].includes(saved.mouse?.[action])) this.mouseBindings[action] = saved.mouse[action];
     } catch {}
     addEventListener('keydown', (event) => {
       if (this.blocked || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target?.isContentEditable) return;
       const action = this.actionForCode(event.code);
       if (!action) return;
-      if (['forward', 'backward', 'left', 'right', 'jump', 'reload', 'slide', 'shootKey', 'aimKey'].includes(action)) event.preventDefault();
+      if (['forward', 'backward', 'left', 'right', 'jump', 'crouch', 'reload', 'slide', 'shootKey', 'aimKey'].includes(action)) event.preventDefault();
       if (action === 'jump' && !event.repeat) this.jumpPressed = true;
       if (action === 'view' && !event.repeat) this.viewPressed = true;
       if (action === 'reload' && !event.repeat) this.reloadPressed = true;
@@ -40,7 +41,10 @@ export class Input {
     addEventListener('blur', () => this.clear());
   }
 
-  actionForCode(code) { return Object.keys(this.bindings).find((action) => this.bindings[action] === code) || null; }
+  actionForCode(code) {
+    if (code === 'KeyC' && this.bindings.crouch === 'ControlLeft') return 'crouch';
+    return Object.keys(this.bindings).find((action) => this.bindings[action] === code) || null;
+  }
   matches(action, code) { return this.bindings[action] === code; }
   mouseMatches(action, button) { return this.mouseBindings[action] === `Mouse${button}`; }
   get forward() { return Math.max(-1, Math.min(1, Number(this.keys.has('forward')) - Number(this.keys.has('backward')) + this.touchForward)); }

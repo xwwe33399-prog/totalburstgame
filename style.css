@@ -364,6 +364,13 @@ body { overscroll-behavior: none; }
   #game { width: 100vw; height: 100dvh; }
 }
 body.mobile-fullscreen, body.mobile-fullscreen #game { position: fixed; inset: 0; width: 100vw; height: 100dvh; overflow: hidden; }
-#menu-settings-button { position: fixed; z-index: 6; right: max(20px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: auto; min-width: 120px; pointer-events: auto; }
-@media (max-width: 600px) { #menu-settings-button { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); min-width: 100px; padding: 9px 12px; } }
+#start-menu #menu-settings-button { position: fixed !important; z-index: 20; top: auto !important; left: auto !important; right: max(20px, env(safe-area-inset-right)) !important; bottom: max(18px, env(safe-area-inset-bottom)) !important; display: block; width: auto !important; min-width: 120px; max-width: 180px; height: auto; margin: 0; transform: none !important; pointer-events: auto; }
+@media (max-width: 600px) { #start-menu #menu-settings-button { right: max(12px, env(safe-area-inset-right)) !important; bottom: max(12px, env(safe-area-inset-bottom)) !important; min-width: 100px; padding: 9px 12px; } }
+#quick-chat-panel { display: none; position: fixed; z-index: 9; left: 28px; bottom: 230px; width: min(300px, calc(100vw - 56px)); padding: 8px 0; color: #eee; background: #171711c9; font-size: 15px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+#quick-chat-panel.quick-chat-visible { display: grid; }
+#quick-chat-panel strong { padding: 4px 10px 8px; color: #ccc; }
+#quick-chat-panel div { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 5px 10px; }
+#quick-chat-panel div:hover { background: #ffffff19; }
+#quick-chat-panel kbd { color: #999; font: inherit; }
+@media (max-width: 650px) { #quick-chat-panel { left: 12px; bottom: 145px; width: min(290px, calc(100vw - 24px)); font-size: 13px; } }
 

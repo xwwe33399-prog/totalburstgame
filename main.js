@@ -102,6 +102,13 @@ function updateWorldTime(dt) {
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 900);
 scene.add(camera);
 const renderer = createRenderer(document.querySelector('#view'));
+const flashlight = new THREE.SpotLight(0xfff0cf, 4.5, 42, Math.PI / 7, 0.55, 1.4);
+const flashlightTarget = new THREE.Object3D();
+flashlightTarget.position.set(0, 0, -1);
+camera.add(flashlight, flashlightTarget);
+flashlight.target = flashlightTarget;
+flashlight.castShadow = false;
+flashlight.visible = false;
 const rain = new RainEffect(scene, camera, (navigator.deviceMemory || 8) <= 4 ? 160 : 300);
 const controls = { isLocked: false };
 const input = new Input();
@@ -702,7 +709,7 @@ usernameInput.addEventListener('change', () => {
   void network.setUsername(usernameInput.value).catch((error) => console.warn(error));
 });
 
-const settings = { sensitivity: 1, master: 0.65, lobby: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1, fov: 65, fpsCap: 120, performanceMode: false };
+const settings = { sensitivity: 1, master: 0.65, lobby: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1, fov: 65, fpsCap: 120, resolution: 1, vsync: true, performanceMode: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('totalburst.settings') || '{}')); } catch {}
 settings.fov = THREE.MathUtils.clamp(Number(settings.fov) || 65, 50, 100);
 settings.fpsCap = [30, 60, 90, 120, 180, 240, 0].includes(Number(settings.fpsCap)) ? Number(settings.fpsCap) : 120;
@@ -711,6 +718,7 @@ camera.fov = settings.fov;
 camera.updateProjectionMatrix();
 player.sensitivity = settings.sensitivity;
 audio.setVolume('master', settings.master);
+audio.setVolume('lobby', settings.lobby);
 for (const channel of ['gun', 'ambient', 'footsteps', 'reload']) audio.setVolume(channel, settings[channel]);
 
 const settingBindings = [
@@ -762,11 +770,20 @@ function applyRenderQuality() {
   const reduced = manual || autoQualityStage >= 1;
   renderer.shadowMap.enabled = !reduced;
   sun.castShadow = !reduced;
-  const dprCap = manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.maxPixelRatio;
+  const dprCap = (manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.maxPixelRatio) * settings.resolution;
   renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
   if (typeof rain.setQualityEnabled === 'function') rain.setQualityEnabled(!manual && autoQualityStage < 3);
   renderer.setSize(innerWidth, innerHeight);
 }
+const resolutionControl = document.querySelector('#resolution-setting');
+settings.resolution = [1, 0.85, 0.7, 0.5].includes(Number(settings.resolution)) ? Number(settings.resolution) : 1;
+resolutionControl.value = String(settings.resolution);
+resolutionControl.addEventListener('change', () => { settings.resolution = Number(resolutionControl.value); applyRenderQuality(); saveSettings(); });
+const vsyncControl = document.querySelector('#vsync-setting');
+settings.vsync = settings.vsync !== false;
+vsyncControl.checked = settings.vsync;
+vsyncControl.addEventListener('change', () => { settings.vsync = vsyncControl.checked; saveSettings(); });
+function saveSettings() { try { localStorage.setItem('totalburst.settings', JSON.stringify(settings)); } catch {} }
 function applyPerformanceMode() {
   settings.performanceMode = performanceControl.checked;
   applyRenderQuality();
@@ -808,6 +825,7 @@ function renderKeybinds() {
   document.querySelector('#hint-aim').textContent = displayCode(input.mouseBindings.aim);
   document.querySelector('#hint-aim-key').textContent = displayCode(input.bindings.aimKey);
   document.querySelector('#hint-view').textContent = displayCode(input.bindings.view);
+  document.querySelector('#hint-crouch').textContent = `${displayCode(input.bindings.crouch)} / C`;
 }
 renderKeybinds();
 document.querySelectorAll('[data-settings-tab]').forEach((tab) => tab.addEventListener('click', () => {
@@ -950,6 +968,25 @@ renderer.domElement.addEventListener('pointerup', releaseLook);
 renderer.domElement.addEventListener('pointercancel', releaseLook);
 
 document.addEventListener('keydown', (event) => {
+  if (gameStarted && !pauseMenuOpen && !chatOpen && !player.isDead && event.code === 'KeyZ' && !event.repeat) {
+    event.preventDefault();
+    document.querySelector('#quick-chat-panel').classList.toggle('quick-chat-visible');
+    return;
+  }
+  const quickPanel = document.querySelector('#quick-chat-panel');
+  if (quickPanel.classList.contains('quick-chat-visible') && /^[1-5]$/.test(event.key)) {
+    event.preventDefault();
+    const messages = ['Nice shot!', 'Total burst is so tuff!', 'Fuck u asshole', 'U aint tuff', 'Ez shot'];
+    quickPanel.classList.remove('quick-chat-visible');
+    const text = messages[Number(event.key) - 1];
+    void network.sendChat(text).then((message) => message ? appendChat(message.username, message.message, false, message.id) : appendChat('', 'Chat is offline until Supabase setup is complete.', true));
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !player.isDead && event.code === 'KeyF' && !event.repeat) {
+    event.preventDefault();
+    flashlight.visible = !flashlight.visible;
+    return;
+  }
   if (pendingBinding && !['shoot', 'aim'].includes(pendingBinding)) {
     event.preventDefault();
     input.setKeybind(pendingBinding, event.code);
@@ -1294,6 +1331,7 @@ function frame() {
   }
   let fpsCap = Number(settings.fpsCap);
   if (settings.performanceMode) fpsCap = fpsCap > 0 ? Math.min(fpsCap, 60) : 60;
+  if (settings.vsync) fpsCap = fpsCap > 0 ? Math.min(fpsCap, 60) : 60;
   const renderInterval = fpsCap > 0 ? 1000 / fpsCap : 0;
   const renderNow = performance.now();
   if (!renderInterval || renderNow - lastRenderAt >= renderInterval) {
