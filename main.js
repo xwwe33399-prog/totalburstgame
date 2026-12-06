@@ -165,6 +165,10 @@ function updateLobbyMusicButton() {
 }
 updateLobbyMusicButton();
 lobbyMusicButton.addEventListener('click', () => {
+  if (!audio.lobbyMusicSource && !lobbyMusicMuted) {
+    void audio.setLobbyMusicEnabled(true).catch((error) => console.warn('Lobby music unavailable:', error));
+    return;
+  }
   lobbyMusicMuted = !lobbyMusicMuted;
   try { localStorage.setItem('totalburst.lobby-music-muted', String(lobbyMusicMuted)); } catch {}
   updateLobbyMusicButton();
