@@ -23,7 +23,10 @@ export class RemotePlayers {
       sprite.layers.set(0);
       sprite.scale.set(1.6, 2.1, 1);
       this.scene.add(sprite);
-      remote = { sprite, state: null, target: new THREE.Vector3(), samples: [] };
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.58, 18), new THREE.MeshBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.28, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      this.scene.add(shadow);
+      remote = { sprite, shadow, state: null, target: new THREE.Vector3(), samples: [] };
       this.players.set(state.user_id, remote);
     }
     remote.state = state;
@@ -38,7 +41,9 @@ export class RemotePlayers {
     for (const [id, remote] of this.players) {
       if (!ids.has(id)) {
         this.scene.remove(remote.sprite);
+        this.scene.remove(remote.shadow);
         remote.sprite.material.dispose();
+        remote.shadow.material.dispose();
         this.players.delete(id);
       }
     }
@@ -80,6 +85,7 @@ export class RemotePlayers {
       remote.target.set(x, y + height * 0.5, z);
       const alpha = 1 - Math.exp(-24 * Math.min(delta, 0.05));
       remote.sprite.position.lerp(remote.target, alpha);
+      remote.shadow.position.set(remote.sprite.position.x, y + 0.018, remote.sprite.position.z);
       remote.sprite.scale.y = THREE.MathUtils.damp(remote.sprite.scale.y, height, 24, Math.min(delta, 0.05));
     }
   }
@@ -93,3 +99,4 @@ export class RemotePlayers {
     }));
   }
 }
+
