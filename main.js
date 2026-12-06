@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { createRenderer } from './renderer.js';
 import { loadWorld } from './loadWorld.js';
 import { FirstPersonPlayer } from './FirstPersonPlayer.js';
-import { Input } from './Input.js';
-import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js';
+import { Input } from './Input.js?v=3';
+import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=2';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
@@ -636,19 +636,19 @@ weaponSystem.onReload = () => network.sendAction({
 
 renderer.domElement.addEventListener('mousedown', (event) => {
   if (!gameStarted || pauseMenuOpen || player.isDead) return;
-  if (event.button === 2) {
+  if (input.mouseMatches('aim', event.button)) {
     event.preventDefault();
     player.isAiming = true;
     return;
   }
-  if (event.button !== 0) return;
+  if (!input.mouseMatches('shoot', event.button)) return;
   event.preventDefault();
   weaponSystem.fireHeld = true;
   weaponSystem.shoot();
 });
 document.addEventListener('mouseup', (event) => {
-  if (event.button === 0) weaponSystem.fireHeld = false;
-  if (event.button === 2) player.isAiming = false;
+  if (input.mouseMatches('shoot', event.button)) weaponSystem.fireHeld = false;
+  if (input.mouseMatches('aim', event.button)) player.isAiming = false;
 });
 window.addEventListener('blur', () => { weaponSystem.fireHeld = false; player.isAiming = false; });
 renderer.domElement.addEventListener('click', () => {
@@ -755,6 +755,47 @@ function applyPerformanceMode() {
 performanceControl.addEventListener('change', applyPerformanceMode);
 applyPerformanceMode();
 
+const bindingNames = { forward: 'Move forward', backward: 'Move backward', left: 'Move left', right: 'Move right', jump: 'Jump', crouch: 'Crouch', slide: 'Slide', reload: 'Reload', view: 'Change view', chat: 'Open chat', aimKey: 'Aim (key)', aim: 'Aim (mouse)', shootKey: 'Shoot (key)', shoot: 'Shoot (mouse)' };
+const keybindList = document.querySelector('#keybind-list');
+let pendingBinding = null;
+const displayCode = (code) => code.startsWith('Key') ? code.slice(3) : code.startsWith('Control') ? code.replace('Control', 'Ctrl ') : code.startsWith('Shift') ? code.replace('Shift', 'Shift ') : code === 'Space' ? 'Space' : code.replace('Mouse0', 'LMB').replace('Mouse1', 'MMB').replace('Mouse2', 'RMB');
+function renderKeybinds() {
+  keybindList.replaceChildren();
+  for (const [action, label] of Object.entries(bindingNames)) {
+    const row = document.createElement('div');
+    row.className = 'keybind-row';
+    const name = document.createElement('span'); name.textContent = label;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'keybind-button';
+    const code = action === 'shoot' || action === 'aim' ? input.mouseBindings[action] : input.bindings[action];
+    button.textContent = pendingBinding === action ? 'PRESS KEY…' : displayCode(code);
+    button.addEventListener('click', () => { pendingBinding = action; renderKeybinds(); });
+    row.append(name, button); keybindList.appendChild(row);
+  }
+  for (const action of ['forward', 'backward', 'left', 'right', 'jump', 'reload']) {
+    const hint = document.querySelector(`#hint-${action}`);
+    if (hint) hint.textContent = displayCode(input.bindings[action]);
+  }
+  document.querySelector('#hint-slide').textContent = displayCode(input.bindings.slide);
+  document.querySelector('#hint-crouch').textContent = displayCode(input.bindings.crouch);
+  document.querySelector('#hint-chat').textContent = displayCode(input.bindings.chat);
+  document.querySelector('#hint-shoot').textContent = displayCode(input.mouseBindings.shoot);
+  document.querySelector('#hint-shoot-key').textContent = displayCode(input.bindings.shootKey);
+  document.querySelector('#hint-aim').textContent = displayCode(input.mouseBindings.aim);
+  document.querySelector('#hint-aim-key').textContent = displayCode(input.bindings.aimKey);
+  document.querySelector('#hint-view').textContent = displayCode(input.bindings.view);
+}
+renderKeybinds();
+document.querySelectorAll('[data-settings-tab]').forEach((tab) => tab.addEventListener('click', () => {
+  document.querySelectorAll('[data-settings-tab]').forEach((item) => item.classList.toggle('active', item === tab));
+  document.querySelectorAll('[data-settings-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.settingsPanel === tab.dataset.settingsTab));
+}));
+document.addEventListener('mousedown', (event) => {
+  if (!pendingBinding || !['shoot', 'aim'].includes(pendingBinding)) return;
+  event.preventDefault();
+  input.setMousebind(pendingBinding, event.button);
+  pendingBinding = null; renderKeybinds();
+});
+
 function showPauseMenu() {
   if (!gameStarted) return;
   closeChat();
@@ -801,16 +842,32 @@ function closeChat() {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (player.isDead && event.code === 'Space') {
+  if (pendingBinding && !['shoot', 'aim'].includes(pendingBinding)) {
+    event.preventDefault();
+    input.setKeybind(pendingBinding, event.code);
+    pendingBinding = null; renderKeybinds(); return;
+  }
+  if (player.isDead && input.matches('jump', event.code)) {
     event.preventDefault();
     respawnFromKillCam();
     return;
   }
-  if (event.code === 'Enter' && !pauseMenuOpen && !chatOpen) {
+  if (input.matches('chat', event.code) && !pauseMenuOpen && !chatOpen) {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     event.preventDefault();
     openChat();
     return;
+  }
+  if (!event.repeat && gameStarted && !pauseMenuOpen && !chatOpen && !player.isDead) {
+    if (input.matches('shootKey', event.code)) {
+      event.preventDefault();
+      weaponSystem.fireHeld = true;
+      weaponSystem.shoot();
+    }
+    if (input.matches('aimKey', event.code)) {
+      event.preventDefault();
+      player.isAiming = true;
+    }
   }
   if (event.code === 'Tab' && gameStarted && !pauseMenuOpen && !chatOpen) {
     event.preventDefault();
@@ -835,6 +892,8 @@ document.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('keyup', (event) => {
+  if (input.matches('shootKey', event.code)) weaponSystem.fireHeld = false;
+  if (input.matches('aimKey', event.code)) player.isAiming = false;
   if (event.code === 'Tab') {
     playerList.classList.remove('players-visible');
     playerList.setAttribute('aria-hidden', 'true');
@@ -917,6 +976,7 @@ playButton.addEventListener('click', async () => {
   }
   input.keys.clear();
   player.setThirdPerson(false);
+  if (weaponModel) weaponModel.visible = true;
   if (renderer.domElement.requestPointerLock) {
     const request = renderer.domElement.requestPointerLock();
     if (request?.catch) request.catch(() => {});
@@ -1048,7 +1108,7 @@ function frame() {
       updateSessionDeathStats();
     } else updateKillCamCamera(dt);
   } else {
-    const targetFov = settings.fov - (player.isAiming && !player.isDead ? 8 : 0);
+  const targetFov = settings.fov + (player.isSliding ? 8 : 0) - (player.isAiming && !player.isDead ? 8 : 0);
     const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 12, dt);
     if (Math.abs(nextFov - camera.fov) > 0.01) {
       camera.fov = nextFov;
@@ -1069,6 +1129,7 @@ function frame() {
     displayedBrightness = modelBrightness;
   }
   currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor);
+  gameRoot.classList.toggle('is-sliding', gameStarted && player.isSliding);
   ambientUpdateTimer += dt;
   if (gameStarted && ambientUpdateTimer >= 0.25) {
     ambientUpdateTimer = 0;
@@ -1085,6 +1146,8 @@ function frame() {
     audio.updateListener();
   }
   healthFill.style.width = `${player.health}%`;
+  const healthNumber = document.querySelector('#health-number');
+  if (healthNumber && healthNumber.textContent !== String(player.health)) healthNumber.textContent = String(player.health);
   healthFill.style.backgroundColor = player.health > 60 ? '#8dbb8b' : player.health > 30 ? '#d5b66e' : '#c97973';
   fpsFrames++;
   fpsTime += dt;
