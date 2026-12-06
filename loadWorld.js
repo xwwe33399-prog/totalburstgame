@@ -11,7 +11,7 @@ export async function loadWorld(scene, onProgress = () => {}) {
   // The GLB already carries its Z-up to Y-up conversion in its node transforms.
   map.traverse((object) => {
     if (!object.isMesh) return;
-    object.castShadow = true;
+    object.castShadow = false;
     object.receiveShadow = true;
     object.frustumCulled = true;
     if (object.material) {
@@ -20,6 +20,13 @@ export async function loadWorld(scene, onProgress = () => {}) {
   });
   scene.add(map);
   map.updateMatrixWorld(true);
+  map.traverse((object) => {
+    if (!object.isMesh || !object.geometry) return;
+    if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
+    const worldScale = object.getWorldScale(new THREE.Vector3());
+    const size = object.geometry.boundingSphere.radius * Math.max(worldScale.x, worldScale.y, worldScale.z);
+    object.castShadow = size >= 1.6;
+  });
 
   const bounds = new THREE.Box3().setFromObject(map);
   const floorRay = new THREE.Raycaster();
