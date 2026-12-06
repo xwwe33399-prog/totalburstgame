@@ -242,6 +242,7 @@ gunSelector.querySelectorAll('[data-weapon]').forEach((button) => {
 let weaponModel = null;
 let gameStarted = false;
 let world = null;
+let lowFpsPeriods = 0;
 let menuBounds = null;
 let menuOrbit = 0;
 let stateSendTimer = 0;
@@ -280,9 +281,9 @@ function raySphereDistance(origin, direction, center, radius) {
   return near >= 0 ? near : far >= 0 ? far : null;
 }
 
-function mapHitForShot(origin, direction) {
+function mapHitForShot(origin, direction, range = 180) {
   if (!world) return null;
-  const hit = new THREE.Raycaster(origin, direction, 0.05, 180).intersectObject(world.map, true)[0];
+  const hit = new THREE.Raycaster(origin, direction, 0.05, range).intersectObject(world.map, true)[0];
   if (!hit?.face) return null;
   const normal = hit.face.normal.clone();
   normal.applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
@@ -346,7 +347,7 @@ function restoreBulletMarks(rows) {
   }
 }
 
-function shotHitsLocalPlayer(action, mapHit = null) {
+function shotHitsLocalPlayer(action, mapHit = null, range = 180) {
   if (!world || player.health <= 0) return null;
   const originData = action.origin;
   const directionData = action.direction;
@@ -363,11 +364,11 @@ function shotHitsLocalPlayer(action, mapHit = null) {
   let headshot = false;
   if (headDistance !== null) { distance = headDistance; headshot = true; }
   if (bodyDistance !== null && (distance === null || bodyDistance < distance)) { distance = bodyDistance; headshot = false; }
-  if (distance === null || distance > 180 || (mapHit && mapHit.distance < distance)) return null;
+  if (distance === null || distance > range || (mapHit && mapHit.distance < distance)) return null;
   return { distance, headshot };
 }
 
-function nearestRemotePlayerHit(origin, direction, ignoreId = null) {
+function nearestRemotePlayerHit(origin, direction, ignoreId = null, range = 180) {
   let closest = null;
   for (const state of remotes.values()) {
     if (!state?.user_id || state.user_id === ignoreId) continue;
@@ -380,7 +381,7 @@ function nearestRemotePlayerHit(origin, direction, ignoreId = null) {
       bodyDistance === null ? null : { distance: bodyDistance, headshot: false },
       headDistance === null ? null : { distance: headDistance, headshot: true },
     ]) {
-      if (hit && (!closest || hit.distance < closest.distance)) closest = { ...hit, user_id: state.user_id };
+      if (hit && hit.distance <= range && (!closest || hit.distance < closest.distance)) closest = { ...hit, user_id: state.user_id };
     }
   }
   return closest;
@@ -518,8 +519,8 @@ function handleRemoteAction(action) {
           size: action.weapon === 'shotgun' ? 0.72 : action.weapon === 'minigun' ? 0.78 : 1,
         });
       }
-      const mapHit = mapHitForShot(origin, direction);
-      const playerHit = action.user_id !== network.userId ? shotHitsLocalPlayer({ ...action, origin: originData, direction: directionData }, mapHit) : null;
+      const mapHit = mapHitForShot(origin, direction, spec.range);
+      const playerHit = action.user_id !== network.userId ? shotHitsLocalPlayer({ ...action, origin: originData, direction: directionData }, mapHit, spec.range) : null;
       if (playerHit) {
         damage += playerHit.headshot ? 100 : spec.damage;
         headshot ||= playerHit.headshot;
@@ -584,8 +585,8 @@ weaponSystem.onShot = (spec) => {
     const x = (Math.random() * 2 - 1) * spec.spread;
     const y = (Math.random() * 2 - 1) * spec.spread;
     const direction = forward.clone().addScaledVector(right, x).addScaledVector(up, y).normalize();
-    const mapHit = mapHitForShot(origin, direction);
-    const remoteHit = nearestRemotePlayerHit(origin, direction, network.userId);
+    const mapHit = mapHitForShot(origin, direction, spec.range);
+    const remoteHit = nearestRemotePlayerHit(origin, direction, network.userId, spec.range);
     let impact = null;
     if (mapHit && (!remoteHit || mapHit.distance < remoteHit.distance)) {
       impact = {
@@ -982,7 +983,6 @@ const clock = new THREE.Clock();
 let fpsFrames = 0;
 let fpsTime = 0;
 let lastRenderAt = 0;
-let lowFpsPeriods = 0;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
