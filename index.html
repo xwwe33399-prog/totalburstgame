@@ -18,7 +18,7 @@
     <meta name="twitter:image" content="https://xwwe33399-prog.github.io/totalburstgame/discord-preview.png" />
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
-    <link rel="stylesheet" href="./style.css?v=15" />
+    <link rel="stylesheet" href="./style.css?v=16" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -26,6 +26,14 @@
   <body>
     <main id="game" aria-label="TOTALBURST TUFF GAME">
       <div id="view"></div>
+      <section id="loading-screen" aria-live="polite" aria-label="Loading game">
+        <div class="loading-content">
+          <div id="loading-stage">Loading game…</div>
+          <progress id="loading-bar" max="100" value="0">0%</progress>
+          <div id="loading-bytes">0.0 MB / 10.6 MB</div>
+          <div id="loading-connection">Preparing game files…</div>
+        </div>
+      </section>
       <div id="crosshair" aria-hidden="true"></div>
       <div id="hud" aria-hidden="true">
         <div id="fps">FPS: --</div>
@@ -49,7 +57,7 @@
         <h2>PLAYERS</h2>
         <ol id="player-list-items"></ol>
       </section>
-      <section id="start-menu" aria-label="Game menu">
+      <section id="start-menu" class="menu-hidden" aria-label="Game menu">
         <div class="menu-card">
           <img class="menu-portrait" src="./player.png" alt="" />
           <div class="menu-copy">
@@ -127,7 +135,6 @@
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=15"></script>
+    <script type="module" src="./main.js?v=16"></script>
   </body>
 </html>
-
