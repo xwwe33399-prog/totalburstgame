@@ -136,6 +136,9 @@ const killTitle = document.querySelector('#kill-title');
 const killTarget = document.querySelector('#kill-target');
 const deathMenu = document.querySelector('#death-menu');
 const deathKiller = document.querySelector('#death-killer');
+const sessionKillsLabel = document.querySelector('#session-kills');
+const sessionDeathsLabel = document.querySelector('#session-deaths');
+const sessionTimeLabel = document.querySelector('#session-time');
 const gunSelector = document.querySelector('#gun-selector');
 const chatMessageIds = new Set();
 const remoteShotAudioAt = new Map();
@@ -259,6 +262,9 @@ let stepForRemoteSound = 'step0';
 let killCam = null;
 let killCamUntil = 0;
 let killCamTimer = 0;
+let sessionKills = 0;
+let sessionDeaths = 0;
+let sessionPlaySeconds = 0;
 
 player.onAction = (type, position, yaw, soundKey) => {
   const sound = soundKey || (type === 'step' ? stepForRemoteSound : undefined);
@@ -443,7 +449,7 @@ async function selectWeapon(kind) {
 
 function beginKillCam(killerId, killerName) {
   killCam = { killerId, killerName: cleanUsername(killerName || 'Player') };
-  killCamUntil = performance.now() + 6500;
+  killCamUntil = performance.now() + 3000;
   deathKiller.textContent = `Killed by ${killCam.killerName}`;
   deathMenu.classList.remove('hidden');
   deathMenu.setAttribute('aria-hidden', 'false');
@@ -452,8 +458,8 @@ function beginKillCam(killerId, killerName) {
   weaponSystem.fireHeld = false;
   player.isAiming = false;
   if (document.pointerLockElement) document.exitPointerLock();
-  window.clearTimeout(killCamTimer);
-  killCamTimer = window.setTimeout(respawnFromKillCam, 6500);
+  gameRoot.classList.remove('death-cam-finished');
+  gameRoot.classList.remove('gun-choice-open');
 }
 
 function updateKillCamCamera(dt) {
@@ -471,7 +477,7 @@ function updateKillCamCamera(dt) {
 }
 
 function respawnFromKillCam() {
-  if (!killCam) return;
+  if (!player.isDead) return;
   window.clearTimeout(killCamTimer);
   killCam = null;
   deathMenu.classList.add('hidden');
@@ -558,6 +564,7 @@ function handleRemoteAction(action) {
     if (action.type === 'death') void audio.playAt('death', position, 0.06);
   }
   if (action.type === 'death' && action.killer_id === network.userId) {
+    sessionKills += 1;
     void network.addStat('kills');
     showKillBanner(action);
     void audio.playAt('kill', player.position, 0.25);
@@ -567,6 +574,8 @@ function handleRemoteAction(action) {
 
 player.onDamage = () => showDamageFlash();
 player.onDeath = (killerId, headshot, killerName) => {
+  sessionDeaths += 1;
+  updateSessionDeathStats();
   void network.addStat('deaths');
   network.sendAction({
     type: 'death',
@@ -647,7 +656,7 @@ document.addEventListener('pointerlockchange', () => {
   controls.isLocked = document.pointerLockElement === renderer.domElement;
   gameRoot.classList.toggle('pointer-locked', controls.isLocked);
   if (!controls.isLocked) { weaponSystem.fireHeld = false; player.isAiming = false; }
-  if (gameStarted && !player.isDead && !controls.isLocked && !pauseMenuOpen) showPauseMenu();
+  if (gameStarted && !player.isDead && !killCam && !controls.isLocked && !pauseMenuOpen) showPauseMenu();
 });
 document.addEventListener('pointermove', (event) => {
   if (gameStarted && !pauseMenuOpen && controls.isLocked) player.look(event.movementX, event.movementY);
@@ -780,7 +789,7 @@ function closeChat() {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (killCam && event.code === 'Space') {
+  if (player.isDead && event.code === 'Space') {
     event.preventDefault();
     respawnFromKillCam();
     return;
@@ -798,7 +807,7 @@ document.addEventListener('keydown', (event) => {
     renderPlayerList();
   }
   if (event.code === 'Escape' && chatOpen) { event.preventDefault(); closeChat(); return; }
-  if (killCam && event.code === 'Escape') { event.preventDefault(); return; }
+  if (player.isDead && event.code === 'Escape') { event.preventDefault(); return; }
   if (event.code !== 'Escape' || !gameStarted) return;
   event.preventDefault();
   if (!settingsMenu.classList.contains('hidden')) {
@@ -995,6 +1004,10 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (gameStarted && !pauseMenuOpen && !player.isDead && input.consumeReload()) weaponSystem.reload();
   if (gameStarted) {
+    if (!player.isDead) {
+      sessionPlaySeconds += dt;
+      if (sessionTimeLabel) sessionTimeLabel.textContent = formatSessionTime(sessionPlaySeconds);
+    }
     player.update(dt);
     animateWeapon(weaponModel, dt, player);
     if (!pauseMenuOpen && !player.isDead) weaponSystem.update();
@@ -1017,8 +1030,11 @@ function frame() {
   }
   remotes.update(dt);
   if (killCam) {
-    if (performance.now() >= killCamUntil) respawnFromKillCam();
-    else updateKillCamCamera(dt);
+    if (performance.now() >= killCamUntil) {
+      killCam = null;
+      gameRoot.classList.add('death-cam-finished');
+      updateSessionDeathStats();
+    } else updateKillCamCamera(dt);
   } else {
     const targetFov = settings.fov - (player.isAiming && !player.isDead ? 8 : 0);
     const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 12, dt);
@@ -1074,6 +1090,16 @@ function frame() {
     lastRenderAt = renderNow;
     renderer.render(scene, camera);
   }
+}
+
+function formatSessionTime(seconds) {
+  const total = Math.floor(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+function updateSessionDeathStats() {
+  sessionKillsLabel.textContent = String(sessionKills);
+  sessionDeathsLabel.textContent = String(sessionDeaths);
+  sessionTimeLabel.textContent = formatSessionTime(sessionPlaySeconds);
 }
 frame();
 
