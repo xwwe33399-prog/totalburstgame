@@ -1,7 +1,7 @@
 export const WEAPONS = {
-  pistol: { id: 'pistol', name: 'Pistol', model: 'low-poly_model_1006.glb', magazine: 12, damage: 34, pellets: 1, fireDelay: 250, speed: 'Normal', speedColor: 'normal', reloadMs: 1500, spread: 0.002, recoil: 0.55, automatic: false, sound: 'shot' },
-  shotgun: { id: 'shotgun', name: 'Shotgun', model: 'low-poly_stevens_model_520a.glb', magazine: 6, damage: 14, pellets: 8, fireDelay: 800, speed: 'Slow', speedColor: 'slow', reloadMs: 1900, spread: 0.105, recoil: 1.35, automatic: false, sound: 'shotgun' },
-  minigun: { id: 'minigun', name: 'Minigun', model: 'low-poly_m134_minigun.glb', magazine: 120, damage: 8, pellets: 1, fireDelay: 85, speed: 'Fast', speedColor: 'fast', reloadMs: 2800, spread: 0.012, recoil: 0.32, automatic: true, sound: 'minigun' },
+  pistol: { id: 'pistol', name: 'Pistol', model: 'low-poly_model_1006.glb', magazine: 12, damage: 34, range: 60, pellets: 1, fireDelay: 250, speed: 'Normal', speedColor: 'normal', reloadMs: 1500, spread: 0.002, recoil: 0.55, automatic: false, sound: 'shot' },
+  shotgun: { id: 'shotgun', name: 'Shotgun', model: 'low-poly_stevens_model_520a.glb', magazine: 6, damage: 14, range: 18, pellets: 8, fireDelay: 800, speed: 'Slow', speedColor: 'slow', reloadMs: 1900, spread: 0.105, recoil: 1.35, automatic: false, sound: 'shotgun' },
+  minigun: { id: 'minigun', name: 'Minigun', model: 'low-poly_m134_minigun.glb', magazine: 120, damage: 8, range: 50, pellets: 1, fireDelay: 85, speed: 'Fast', speedColor: 'fast', reloadMs: 2800, spread: 0.012, recoil: 0.32, automatic: true, sound: 'minigun' },
 };
 
 export class WeaponSystem {
@@ -66,4 +66,3 @@ export class WeaponSystem {
     this.label.textContent = this.reloading ? 'Reloading...' : `AMMO ${this.ammo}/${this.spec.magazine}`;
   }
 }
-
