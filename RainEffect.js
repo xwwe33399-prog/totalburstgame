@@ -116,24 +116,11 @@ export class RainEffect {
     }
   }
 
-  update(dt, indoors, nightFactor = 0, hour = 12) {
+  update(dt, indoors, nightFactor = 0, hour = 12, cycleSeconds = 0) {
     const broadDaylight = hour >= 10 && hour < 16;
-    if (broadDaylight) {
-      this.isRaining = false;
-      this.weatherRemaining = 0;
-      this.targetIntensity = 0;
-    } else {
-      this.weatherRemaining -= dt;
-      if (this.weatherRemaining <= 0) {
-        this.isRaining = !this.isRaining;
-        this.weatherRemaining = this.isRaining
-          ? 72 + Math.random() * 78
-          : 8 + Math.random() * 16;
-        this.targetIntensity = this.isRaining
-          ? 0.82 + THREE.MathUtils.clamp(nightFactor, 0, 1) * 0.16
-          : 0;
-      }
-    }
+    const sharedWeatherWindow = cycleSeconds % 84 >= 25;
+    this.isRaining = !broadDaylight && nightFactor > 0.34 && sharedWeatherWindow;
+    this.targetIntensity = this.isRaining ? 0.72 + THREE.MathUtils.clamp(nightFactor, 0, 1) * 0.18 : 0;
     this.intensity = THREE.MathUtils.damp(this.intensity, this.targetIntensity, 0.48, dt);
     this.material.opacity = 0.3 * this.intensity;
     this.streaks.visible = this.qualityEnabled !== false && !indoors && this.intensity > 0.015;

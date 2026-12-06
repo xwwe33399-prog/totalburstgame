@@ -377,6 +377,28 @@ body.mobile-fullscreen, body.mobile-fullscreen #game { position: fixed; inset: 0
 @media (max-width: 650px) { #quick-chat-panel { left: 12px; bottom: 145px; width: min(290px, calc(100vw - 24px)); font-size: 13px; } }
 @media (hover: none) and (pointer: coarse) { #game.chat-open #touch-controls { display: none !important; } #chat-send { display: none !important; } }
 
+/* Small construction palette and the nearby-wall repair prompt. */
+#build-controls, #wall-edit { display: none; position: fixed; z-index: 8; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(330px, calc(100vw - 24px)); padding: 12px; color: #f0eee8; background: #171a19e8; border: 1px solid #d5c7a355; box-shadow: 0 3px 14px #0006; }
+#game.build-open #build-controls { display: block; }
+#wall-edit.wall-edit-visible { display: grid; gap: 8px; }
+.build-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+#build-limit { color: #c7c3b9; font-size: 11px; }
+#build-close { border: 0; color: #eee; background: transparent; font-size: 21px; cursor: pointer; }
+.build-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+.build-types button, #place-build, #wall-edit button { min-height: 36px; border: 1px solid #9a8b70; background: #3a382f; color: #fff; font-weight: 700; cursor: pointer; }
+.build-types button[aria-pressed="true"] { background: #75613e; }
+#build-status, #wall-edit-health { min-height: 18px; color: #ded8c9; font-size: 12px; }
+#place-build { width: 100%; margin-top: 6px; background: #675437; }
+#wall-edit { z-index: 9; bottom: max(170px, calc(env(safe-area-inset-bottom) + 150px)); }
+#wall-edit-title { font-size: 13px; }
+#game.build-open #control-hints { display: none; }
+#game.pause-open #lobby-tools { z-index: 15; }
+@media (max-width: 650px) {
+  #build-controls { bottom: max(128px, calc(env(safe-area-inset-bottom) + 122px)); width: min(290px, calc(100vw - 24px)); padding: 9px; }
+  #wall-edit { bottom: max(200px, calc(env(safe-area-inset-bottom) + 190px)); }
+  .build-types button, #place-build, #wall-edit button { min-height: 40px; }
+}
+
 /* Avatar upload and small, paged community gallery. */
 #avatar-menu-tools { position: fixed; z-index: 8; left: clamp(12px, 7vw, 110px); top: calc(50% + 17vh); display: none; width: 170px; gap: 8px; pointer-events: auto; }
 #game.boot-complete:not(.game-active) #avatar-menu-tools { display: grid; }
@@ -403,4 +425,3 @@ body.mobile-fullscreen, body.mobile-fullscreen #game { position: fixed; inset: 0
   .avatar-gallery-footer { gap: 5px; }
   .avatar-gallery-footer .menu-button { min-width: 0; padding: 9px 7px; font-size: 11px; }
 }
-

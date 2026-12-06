@@ -5,10 +5,11 @@ import { FirstPersonPlayer } from './FirstPersonPlayer.js?v=2';
 import { Input } from './Input.js?v=5';
 import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=5';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
-import { SpatialAudio } from './SpatialAudio.js?v=2';
-import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
+import { SpatialAudio } from './SpatialAudio.js?v=3';
+import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js?v=2';
 import { RemotePlayers } from './RemotePlayers.js?v=4';
-import { RainEffect } from './RainEffect.js?v=3';
+import { RainEffect } from './RainEffect.js?v=4';
+import { BuildSystem } from './BuildSystem.js?v=1';
 
 const loadingScreen = document.querySelector('#loading-screen');
 const loadingStage = document.querySelector('#loading-stage');
@@ -72,10 +73,13 @@ const lightingStops = [
   { hour: 21, sky: 0x273542, fog: 0x303b45, sun: 0x75849b, hemi: 0.5, direct: 0.16 },
   { hour: 24, sky: 0x18232e, fog: 0x27343e, sun: 0x647991, hemi: 0.35, direct: 0.08 },
 ].map((stop) => ({ ...stop, skyColor: new THREE.Color(stop.sky), fogColor: new THREE.Color(stop.fog), sunColor: new THREE.Color(stop.sun) }));
-let worldTimeElapsed = 90;
+let buildSystem = null;
+let queuedBuildChanges = [];
+let sharedClockOffsetMs = 0;
 function updateWorldTime(dt) {
-  worldTimeElapsed = (worldTimeElapsed + dt) % 180;
-  const hour = worldTimeElapsed / 180 * 24;
+  const epochSeconds = (Date.now() + sharedClockOffsetMs) / 1000;
+  const cycleSeconds = ((epochSeconds % 180) + 180) % 180;
+  const hour = cycleSeconds / 180 * 24;
   let index = 0;
   while (index < lightingStops.length - 2 && hour >= lightingStops[index + 1].hour) index += 1;
   const from = lightingStops[index];
@@ -96,7 +100,7 @@ function updateWorldTime(dt) {
   const h12 = Math.floor(hour) % 12 || 12;
   const suffix = hour < 12 ? 'AM' : 'PM';
   if (worldTimeLabel) worldTimeLabel.textContent = `${String(h12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${suffix}`;
-  return { hour, nightFactor: THREE.MathUtils.clamp(0.5 - Math.sin(solarAngle) * 0.5, 0, 1) };
+  return { hour, cycleSeconds, nightFactor: THREE.MathUtils.clamp(0.5 - Math.sin(solarAngle) * 0.5, 0, 1) };
 }
 
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 900);
@@ -260,7 +264,8 @@ function renderPlayerList(players = playersPresent) {
     const name = document.createElement('span');
     name.textContent = cleanUsername(person.username);
     const status = document.createElement('span');
-    status.textContent = person.id === network.userId ? 'YOU' : '';
+    const ping = network.pings.get(person.id)?.ping;
+    status.textContent = `${person.id === network.userId ? 'YOU · ' : ''}${Number.isFinite(ping) ? `${ping} ms` : 'PING --'}`;
     row.append(name, status);
     playerListItems.appendChild(row);
   }
@@ -282,6 +287,30 @@ const network = new SupabaseMultiplayer({
   onChatMessage: (message) => appendChat(message.username, message.text, false, message.id),
   onChatHistory: renderChatHistory,
   onLeaderboard: renderLeaderboard,
+  onWorldClock: (offset) => { sharedClockOffsetMs = offset; },
+  onBuilds: (rows) => { if (buildSystem) buildSystem.load(rows); },
+  onBuildChange: (change) => {
+    if (buildSystem) buildSystem.handleChange(change);
+    else queuedBuildChanges.push(change);
+    const changed = change?.new;
+    if (changed?.id === selectedWallId && changed.health != null) {
+      document.querySelector('#wall-edit-health').textContent = `${changed.health} / 150 HP`;
+      const repairing = Boolean(changed.repair_complete_at);
+      const button = document.querySelector('#wall-repair'); button.disabled = repairing; button.textContent = repairing ? 'REPAIRING…' : 'REPAIR';
+    }
+    if (change?.old?.id === selectedWallId && !change?.new?.id) {
+      document.querySelector('#wall-edit').classList.remove('wall-edit-visible');
+      selectedWallId = null;
+    }
+  },
+  onBuildQuota: (quota) => {
+    if (!buildSystem || !quota) return;
+    buildSystem.limit.used = Number(quota.used) || 0;
+    buildSystem.limit.max = Number(quota.max) || 50;
+    buildSystem.limit.resetsAt = quota.resets_at || null;
+    document.querySelector('#build-limit').textContent = `${buildSystem.limit.used} / ${buildSystem.limit.max} this hour`;
+  },
+  onPlayerPing: () => renderPlayerList(),
   onPing: (ping) => {
     pingLabel.textContent = `PING: ${ping} ms`;
     pingLabel.dataset.state = ping < 50 ? 'good' : ping > 150 ? 'bad' : 'warn';
@@ -404,6 +433,7 @@ let menuOrbit = 0;
 let stateSendTimer = 0;
 let lastChatSentAt = 0;
 let lastPingAt = 0;
+let lastWorldClockSyncAt = 0;
 let stepForRemoteSound = 'step0';
 let killCam = null;
 let killCamUntil = 0;
@@ -446,11 +476,97 @@ function raySphereDistance(origin, direction, center, radius) {
 
 function mapHitForShot(origin, direction, range = 180) {
   if (!world) return null;
-  const hit = new THREE.Raycaster(origin, direction, 0.05, range).intersectObject(world.map, true)[0];
-  if (!hit?.face) return null;
-  const normal = hit.face.normal.clone();
-  normal.applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
-  return { point: hit.point.clone(), normal, distance: hit.distance };
+  const mapHit = new THREE.Raycaster(origin, direction, 0.05, range).intersectObject(world.map, true)[0] || null;
+  const structureHit = buildSystem?.raycast(origin, direction, range) || null;
+  const hit = structureHit && (!mapHit || structureHit.distance < mapHit.distance) ? structureHit : mapHit;
+  if (!hit?.face && !hit?.normal) return null;
+  const normal = hit.normal || hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
+  return { point: hit.point.clone(), normal, distance: hit.distance, buildId: hit.id || null };
+}
+
+let selectedWallId = null;
+function initializeBuildSystem() {
+  if (!world || buildSystem) return;
+  buildSystem = new BuildSystem(scene, camera, world, player, network);
+  world.setBuildProvider(buildSystem);
+  buildSystem.onStatus = (message) => {
+    document.querySelector('#build-status').textContent = message;
+    document.querySelector('#build-limit').textContent = `${buildSystem.limit.used} / ${buildSystem.limit.max} this hour`;
+  };
+  buildSystem.onEditSaved = () => {
+    gameRoot.classList.remove('build-open');
+    document.querySelector('#build-controls').setAttribute('aria-hidden', 'true');
+    document.querySelector('#wall-save').classList.add('hidden');
+    document.querySelector('#wall-cancel').classList.add('hidden');
+    document.querySelector('#wall-move').classList.remove('hidden');
+    const panel = document.querySelector('#wall-edit');
+    if (selectedWallId) {
+      panel.classList.add('wall-edit-visible');
+      panel.classList.remove('hidden');
+      panel.setAttribute('aria-hidden', 'false');
+    }
+  };
+  buildSystem.onEdit = (wall) => {
+    selectedWallId = wall.id;
+    document.querySelector('#wall-edit-title').textContent = `WOOD ${wall.record.kind.toUpperCase()}`;
+    const isWall = wall.record.kind === 'wall';
+    for (const id of ['#wall-move', '#wall-rotate']) document.querySelector(id).classList.toggle('hidden', !isWall);
+    document.querySelector('#wall-save').classList.add('hidden');
+    document.querySelector('#wall-cancel').classList.add('hidden');
+    document.querySelector('#wall-move').classList.remove('hidden');
+    document.querySelector('#wall-edit-health').textContent = `${wall.record.health} / 150 HP`;
+    const repairButton = document.querySelector('#wall-repair');
+    repairButton.disabled = Boolean(wall.record.repair_complete_at);
+    repairButton.textContent = wall.record.repair_complete_at ? 'REPAIRING…' : 'REPAIR';
+    document.querySelector('#build-status').textContent = wall.record.kind === 'wall' ? 'Wall: M move · T rotate · H repair' : 'Structure: H repair';
+    const panel = document.querySelector('#wall-edit');
+    panel.classList.remove('hidden');
+    panel.classList.add('wall-edit-visible');
+    panel.setAttribute('aria-hidden', 'false');
+  };
+  for (const change of queuedBuildChanges) buildSystem.handleChange(change);
+  queuedBuildChanges = [];
+  document.querySelectorAll('[data-build-kind]').forEach((button) => button.addEventListener('click', () => {
+    buildSystem.setKind(button.dataset.buildKind);
+    document.querySelectorAll('[data-build-kind]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+  }));
+  const closeBuild = () => { buildSystem.setMode(false); gameRoot.classList.remove('build-open'); document.querySelector('#build-controls').setAttribute('aria-hidden', 'true'); };
+  document.querySelector('#build-close').addEventListener('click', closeBuild);
+  document.querySelector('#place-build').addEventListener('click', () => void buildSystem.place());
+  document.querySelector('#wall-move').addEventListener('click', () => {
+    try {
+      buildSystem.beginWallMove(selectedWallId);
+      document.querySelector('#wall-move').classList.add('hidden');
+      document.querySelector('#wall-rotate').classList.add('hidden');
+      document.querySelector('#wall-save').classList.remove('hidden');
+      document.querySelector('#wall-cancel').classList.remove('hidden');
+      gameRoot.classList.add('build-open');
+      document.querySelector('#build-controls').setAttribute('aria-hidden', 'false');
+      document.querySelector('#build-status').textContent = 'Aim at a clear supported spot, then place the wall.';
+      document.querySelector('#wall-edit').classList.remove('wall-edit-visible');
+      document.querySelector('#wall-edit').setAttribute('aria-hidden', 'true');
+    } catch (error) { document.querySelector('#build-status').textContent = error.message; }
+  });
+  document.querySelector('#wall-save').addEventListener('click', () => void buildSystem.place());
+  document.querySelector('#wall-cancel').addEventListener('click', () => buildSystem.cancelWallMove());
+  document.querySelector('#wall-rotate').addEventListener('click', async () => {
+    try {
+      const updated = await buildSystem.rotateWall(selectedWallId);
+      if (updated?.health != null) document.querySelector('#wall-edit-health').textContent = `${updated.health} / 150 HP`;
+    } catch (error) { document.querySelector('#build-status').textContent = error.message || 'Wall could not rotate.'; }
+  });
+  document.querySelector('#wall-edit-close').addEventListener('click', () => {
+    if (buildSystem.editWallId) buildSystem.cancelWallMove();
+    const panel = document.querySelector('#wall-edit'); panel.classList.remove('wall-edit-visible'); panel.classList.add('hidden'); panel.setAttribute('aria-hidden', 'true'); selectedWallId = null;
+  });
+  document.querySelector('#wall-repair').addEventListener('click', async () => {
+    if (!selectedWallId) return;
+    const button = document.querySelector('#wall-repair');
+    button.disabled = true; button.textContent = 'REPAIRING…';
+    try { await buildSystem.repair(selectedWallId); }
+    catch (error) { button.disabled = false; button.textContent = 'REPAIR'; document.querySelector('#build-status').textContent = error.message || 'Repair unavailable.'; }
+  });
+  document.querySelector('#build-controls').setAttribute('aria-hidden', 'true');
 }
 
 let bulletMarkCount = 0;
@@ -649,6 +765,7 @@ function leaveDeathCamForMenu() {
   gameRoot.classList.remove('game-active', 'death-cam', 'gun-choice-open');
   deathMenu.classList.add('hidden');
   menu.classList.remove('menu-hidden');
+  audio.setLobbyMusicLevel(1);
   if (!lobbyMusicMuted) void audio.setLobbyMusicEnabled(true).catch((error) => console.warn('Lobby music unavailable:', error));
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -759,7 +876,9 @@ weaponSystem.onShot = (spec) => {
       impact = {
         point: { x: mapHit.point.x, y: mapHit.point.y, z: mapHit.point.z },
         normal: { x: mapHit.normal.x, y: mapHit.normal.y, z: mapHit.normal.z },
+        build_id: mapHit.buildId,
       };
+      if (mapHit.buildId) void buildSystem?.damage(mapHit.buildId, spec.damage);
       const size = spec.id === 'shotgun' ? 0.72 : spec.id === 'minigun' ? 0.78 : 1;
       addBulletMark({ point: mapHit.point, normal: mapHit.normal, size });
       savedImpacts.push({ x: mapHit.point.x, y: mapHit.point.y, z: mapHit.point.z, nx: mapHit.normal.x, ny: mapHit.normal.y, nz: mapHit.normal.z });
@@ -782,6 +901,7 @@ weaponSystem.onReload = () => network.sendAction({
 
 renderer.domElement.addEventListener('mousedown', (event) => {
   if (!gameStarted || pauseMenuOpen || player.isDead) return;
+  if (event.button === 0 && buildSystem?.mode) { event.preventDefault(); void buildSystem.place(); return; }
   if (input.mouseMatches('aim', event.button)) {
     event.preventDefault();
     player.isAiming = true;
@@ -1016,6 +1136,8 @@ function showPauseMenu() {
   playerList.classList.remove('players-visible');
   playerList.setAttribute('aria-hidden', 'true');
   pauseMenuOpen = true;
+  if (buildSystem?.mode) { buildSystem.setMode(false); gameRoot.classList.remove('build-open'); }
+  audio.setLobbyMusicLevel(1);
   input.setBlocked(true);
   gameRoot.classList.add('pause-open');
   gameRoot.classList.remove('game-active');
@@ -1027,6 +1149,7 @@ function showPauseMenu() {
 
 function resumeGame() {
   pauseMenuOpen = false;
+  audio.setLobbyMusicLevel(0.33);
   input.setBlocked(false);
   gameRoot.classList.remove('pause-open');
   pauseMenu.classList.add('hidden');
@@ -1130,7 +1253,17 @@ function startTouchAction(button) {
   if (touchHeld.has(action)) return;
   touchHeld.add(action);
   button.classList.add('touch-active');
-  if (action === 'shoot') { weaponSystem.fireHeld = true; weaponSystem.shoot(); }
+  if (action === 'build') {
+    if (!buildSystem || !gameStarted || pauseMenuOpen) return;
+    const enabled = !buildSystem.mode;
+    buildSystem.setMode(enabled);
+    gameRoot.classList.toggle('build-open', enabled);
+    document.querySelector('#build-controls').setAttribute('aria-hidden', String(!enabled));
+  }
+  else if (action === 'shoot') {
+    if (buildSystem?.mode) void buildSystem.place();
+    else { weaponSystem.fireHeld = true; weaponSystem.shoot(); }
+  }
   else if (action === 'aim') player.isAiming = true;
   else if (action === 'flashlight') flashlight.visible = !flashlight.visible;
   else input.setTouchAction(action, true);
@@ -1140,6 +1273,7 @@ function stopTouchAction(button) {
   touchHeld.delete(action);
   button.classList.remove('touch-active');
   if (action === 'shoot') weaponSystem.fireHeld = false;
+  else if (action === 'build') return;
   else if (action === 'aim') player.isAiming = false;
   else input.setTouchAction(action, false);
 }
@@ -1181,6 +1315,69 @@ document.addEventListener('keydown', (event) => {
     input.setKeybind(pendingBinding, event.code);
     pendingBinding = null; renderKeybinds(); return;
   }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && buildSystem?.mode && !buildSystem.editWallId && /^Digit[1-3]$/.test(event.code)) {
+    event.preventDefault();
+    const kinds = ['wall', 'floor', 'ramp'];
+    const kind = kinds[Number(event.code.slice(-1)) - 1];
+    buildSystem.setKind(kind);
+    document.querySelectorAll('[data-build-kind]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.buildKind === kind)));
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && buildSystem?.editWallId && event.code === 'Enter') {
+    event.preventDefault();
+    void buildSystem.place();
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && buildSystem?.editWallId && event.code === 'Escape') {
+    event.preventDefault();
+    buildSystem.cancelWallMove();
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && selectedWallId && event.code === 'KeyM' && !event.repeat) {
+    event.preventDefault();
+    try {
+      buildSystem.beginWallMove(selectedWallId);
+      document.querySelector('#wall-move').classList.add('hidden');
+      document.querySelector('#wall-rotate').classList.add('hidden');
+      document.querySelector('#wall-save').classList.remove('hidden');
+      document.querySelector('#wall-cancel').classList.remove('hidden');
+      gameRoot.classList.add('build-open');
+      document.querySelector('#build-controls').setAttribute('aria-hidden', 'false');
+      document.querySelector('#wall-edit').classList.remove('wall-edit-visible');
+      document.querySelector('#wall-edit').setAttribute('aria-hidden', 'true');
+    } catch (error) { document.querySelector('#build-status').textContent = error.message; }
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && selectedWallId && event.code === 'KeyT' && !event.repeat) {
+    event.preventDefault();
+    void buildSystem.rotateWall(selectedWallId).catch((error) => { document.querySelector('#build-status').textContent = error.message; });
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && selectedWallId && event.code === 'KeyH' && !event.repeat) {
+    event.preventDefault();
+    void buildSystem.repair(selectedWallId).catch((error) => { document.querySelector('#build-status').textContent = error.message; });
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && !player.isDead && event.code === 'KeyB' && !event.repeat && buildSystem) {
+    event.preventDefault();
+    const enabled = !buildSystem.mode;
+    buildSystem.setMode(enabled);
+    gameRoot.classList.toggle('build-open', enabled);
+    document.querySelector('#build-controls').setAttribute('aria-hidden', String(!enabled));
+    return;
+  }
+  if (gameStarted && !pauseMenuOpen && !chatOpen && !player.isDead && event.code === 'KeyG' && !event.repeat && buildSystem) {
+    event.preventDefault();
+    const panel = document.querySelector('#wall-edit');
+    if (panel.classList.contains('wall-edit-visible')) {
+      if (buildSystem.editWallId) buildSystem.cancelWallMove();
+      panel.classList.remove('wall-edit-visible');
+      panel.classList.add('hidden');
+      panel.setAttribute('aria-hidden', 'true');
+      selectedWallId = null;
+    } else void buildSystem.interactWall();
+    return;
+  }
   if (player.isDead && input.matches('jump', event.code)) {
     event.preventDefault();
     respawnFromKillCam();
@@ -1193,7 +1390,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (!event.repeat && gameStarted && !pauseMenuOpen && !chatOpen && !player.isDead) {
-    if (input.matches('shootKey', event.code)) {
+    if (input.matches('shootKey', event.code) && !buildSystem?.mode) {
       event.preventDefault();
       weaponSystem.fireHeld = true;
       weaponSystem.shoot();
@@ -1262,6 +1459,8 @@ document.querySelector('#return-menu-button').addEventListener('click', () => {
   closeChat();
   playerList.classList.remove('players-visible');
   gameStarted = false;
+  audio.setLobbyMusicLevel(1);
+  if (buildSystem?.mode) { buildSystem.setMode(false); gameRoot.classList.remove('build-open'); }
   pauseMenuOpen = false;
   input.setBlocked(false);
   gameRoot.classList.remove('pause-open');
@@ -1310,7 +1509,7 @@ playButton.addEventListener('click', async () => {
   gameRoot.classList.remove('pause-open');
   gameRoot.classList.add('game-active');
   input.setBlocked(false);
-  void audio.setLobbyMusicEnabled(false);
+  audio.setLobbyMusicLevel(0.33);
   const lockRequest = renderer.domElement.requestPointerLock?.();
   if (lockRequest?.catch) lockRequest.catch(() => {});
   await audio.resume();
@@ -1381,6 +1580,7 @@ async function loadGameWorld() {
   world = await loadWorld(scene, (progress) => updateLoadingProgress('world', progress));
   loadingStage.textContent = 'Preparing map…';
   player.setWorld(world);
+  initializeBuildSystem();
   const size = world.bounds.getSize(new THREE.Vector3());
   const center = world.bounds.getCenter(new THREE.Vector3());
   menuBounds = {
@@ -1400,6 +1600,8 @@ async function loadGameWorld() {
 async function bootGame() {
   try {
     await Promise.all([loadGameWorld(), connectLobby()]);
+    await network.loadBuilds();
+    await network.loadBuildQuota();
     loadingBar.value = 100;
     loadingBytes.textContent = `${( [...loadingAssets.values()].reduce((sum, item) => sum + item.loaded, 0) / 1_000_000).toFixed(1)} MB / ${( [...loadingAssets.values()].reduce((sum, item) => sum + item.total, 0) / 1_000_000).toFixed(1)} MB`;
     loadingStage.textContent = 'Ready';
@@ -1456,6 +1658,7 @@ function frame() {
     );
     camera.lookAt(menuBounds.center.x, menuBounds.center.y + 5, menuBounds.center.z);
   }
+  buildSystem?.update(dt);
   remotes.update(dt);
   if (killCam) {
     if (performance.now() >= killCamUntil) {
@@ -1484,7 +1687,7 @@ function frame() {
     remotes.setLighting(modelBrightness);
     displayedBrightness = modelBrightness;
   }
-  currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor, timeState.hour);
+  currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor, timeState.hour, timeState.cycleSeconds);
   gameRoot.classList.toggle('is-sliding', gameStarted && player.isSliding);
   ambientUpdateTimer += dt;
   if (gameStarted && ambientUpdateTimer >= 0.25) {
@@ -1524,6 +1727,11 @@ function frame() {
     lastPingAt = performance.now();
     void network.updatePing().catch(() => updatePingColor());
   }
+  if (network.connected && performance.now() - lastWorldClockSyncAt >= 30000) {
+    lastWorldClockSyncAt = performance.now();
+    void network.syncWorldClock().catch((error) => console.warn('Shared game clock refresh failed:', error));
+    void network.loadBuildQuota().catch((error) => console.warn('Build quota refresh failed:', error));
+  }
   let fpsCap = Number(settings.fpsCap);
   if (settings.performanceMode) fpsCap = fpsCap > 0 ? Math.min(fpsCap, 60) : 60;
   if (settings.vsync) fpsCap = fpsCap > 0 ? Math.min(fpsCap, 60) : 60;
@@ -1560,5 +1768,4 @@ function leaveLobby() {
 }
 addEventListener('pagehide', leaveLobby, { once: true });
 addEventListener('beforeunload', leaveLobby, { once: true });
-
 

@@ -13,6 +13,9 @@ export class SupabaseMultiplayer {
     this.stats = { kills: 0, deaths: 0 };
     this.connected = false;
     this.accessToken = null;
+    this.pings = new Map();
+    this.worldClockOffsetMs = 0;
+    this.repairTimers = new Map();
   }
 
   async connect(username) {
@@ -46,7 +49,17 @@ export class SupabaseMultiplayer {
       .on('presence', { event: 'sync' }, () => this.updatePresence())
       .on('broadcast', { event: 'player-state' }, ({ payload }) => this.callbacks.onPlayerState?.(payload))
       .on('broadcast', { event: 'player-action' }, ({ payload }) => this.callbacks.onPlayerAction?.(payload))
+      .on('broadcast', { event: 'player-ping' }, ({ payload }) => {
+        if (!payload?.user_id || payload.user_id === this.userId || !Number.isFinite(payload.ping)) return;
+        this.pings.set(payload.user_id, { ping: payload.ping, at: Date.now() });
+        this.callbacks.onPlayerPing?.(payload.user_id, payload.ping);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'player_stats' }, () => { void this.refreshLeaderboard(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'player_builds' }, (change) => {
+        this.callbacks.onBuildChange?.(change);
+        if (change.new?.repair_complete_at) this.scheduleBuildRepairFinish(change.new);
+        else if (change.old?.id) this.clearBuildRepairTimer(change.old.id);
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'game_chat' }, ({ new: row }) => {
         this.callbacks.onChatMessage?.({
           id: row.id,
@@ -67,6 +80,7 @@ export class SupabaseMultiplayer {
           if (trackError && trackError !== 'ok') console.warn('Presence could not be tracked:', trackError);
           this.updatePresence();
           await this.refreshLeaderboard();
+          await this.syncWorldClock().catch((clockError) => console.warn('Shared game clock is unavailable:', clockError));
           await this.loadChatHistory();
           resolve();
         } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
@@ -103,7 +117,105 @@ export class SupabaseMultiplayer {
     const { data, error } = await this.client.from('player_stats')
       .select('user_id,username,kills,deaths').order('kills', { ascending: false })
       .order('deaths', { ascending: true }).limit(8);
-    if (!error) this.callbacks.onLeaderboard?.(data || []);
+    if (error) return;
+    const entries = [...(data || [])];
+    if (this.userId && !entries.some((entry) => entry.user_id === this.userId)) {
+      const { data: own } = await this.client.from('player_stats').select('user_id,username,kills,deaths').eq('user_id', this.userId).maybeSingle();
+      if (own) entries.push(own);
+    }
+    this.callbacks.onLeaderboard?.(entries);
+  }
+
+  async syncWorldClock() {
+    if (!this.client) return 0;
+    const before = Date.now();
+    const { data, error } = await this.client.rpc('get_game_world_time');
+    const after = Date.now();
+    if (error) throw error;
+    const serverTime = new Date(data).getTime();
+    if (!Number.isFinite(serverTime)) throw new Error('Supabase returned an invalid game clock.');
+    this.worldClockOffsetMs = serverTime - (before + after) / 2;
+    this.callbacks.onWorldClock?.(this.worldClockOffsetMs);
+    return this.worldClockOffsetMs;
+  }
+
+  async loadBuilds() {
+    if (!this.client) return [];
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.client.from('player_builds')
+        .select('id,kind,x,y,z,yaw,health,parent_id,repair_amount,repair_complete_at,created_at')
+        .order('created_at', { ascending: true }).range(from, from + 999);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    this.callbacks.onBuilds?.(rows);
+    for (const row of rows) if (row.repair_complete_at) this.scheduleBuildRepairFinish(row);
+    return rows;
+  }
+
+  clearBuildRepairTimer(id) {
+    const timer = this.repairTimers.get(id);
+    if (timer) window.clearTimeout(timer);
+    this.repairTimers.delete(id);
+  }
+
+  scheduleBuildRepairFinish(row) {
+    if (!row?.id || !row.repair_complete_at || !this.connected) return;
+    this.clearBuildRepairTimer(row.id);
+    const serverTime = new Date(row.repair_complete_at).getTime();
+    const wait = Math.max(0, serverTime - Date.now() - this.worldClockOffsetMs);
+    this.repairTimers.set(row.id, window.setTimeout(() => {
+      this.repairTimers.delete(row.id);
+      void this.finishBuildRepair(row.id).catch(() => {});
+    }, wait + 30));
+  }
+
+  async loadBuildQuota() {
+    if (!this.client) return null;
+    const { data, error } = await this.client.rpc('get_player_build_quota');
+    if (error) throw error;
+    this.callbacks.onBuildQuota?.(data);
+    return data;
+  }
+
+  async createBuild(build) {
+    if (!this.connected) throw new Error('Connect to the lobby before building.');
+    const { data, error } = await this.client.rpc('place_player_build', {
+      p_kind: build.kind, p_x: build.x, p_y: build.y, p_z: build.z, p_yaw: build.yaw, p_parent_id: build.parent_id,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async moveBuild(id, build) {
+    if (!this.connected) throw new Error('Connect to the lobby before editing a wall.');
+    const { data, error } = await this.client.rpc('move_player_wall', {
+      p_build_id: id, p_x: build.x, p_y: build.y, p_z: build.z, p_yaw: build.yaw, p_parent_id: build.parent_id || null,
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  async damageBuild(id, damage) {
+    if (!this.connected) return;
+    const { error } = await this.client.rpc('damage_player_build', { p_build_id: id, p_damage: Math.max(1, Math.round(damage)) });
+    if (error) console.warn('Build damage could not be saved:', error);
+  }
+
+  async startBuildRepair(id) {
+    if (!this.connected) throw new Error('Connect to the lobby before repairing.');
+    const { data, error } = await this.client.rpc('start_player_build_repair', { p_build_id: id });
+    if (error) throw error;
+    this.scheduleBuildRepairFinish({ id, repair_complete_at: data });
+    return data;
+  }
+
+  async finishBuildRepair(id) {
+    if (!this.connected) return;
+    const { error } = await this.client.rpc('finish_player_build_repair', { p_build_id: id });
+    if (error) console.warn('Build repair could not finish:', error);
   }
 
   async loadChatHistory() {
@@ -245,6 +357,9 @@ export class SupabaseMultiplayer {
     const result = await this.channel.send({ type: 'broadcast', event: 'ping', payload: { user_id: this.userId, sent_at: start } });
     if (result !== 'ok') return null;
     const ping = Math.round(performance.now() - start);
+    this.pings.set(this.userId, { ping, at: Date.now() });
+    this.callbacks.onPlayerPing?.(this.userId, ping);
+    void this.channel.send({ type: 'broadcast', event: 'player-ping', payload: { user_id: this.userId, ping } });
     this.callbacks.onPing?.(ping);
     return ping;
   }
@@ -277,6 +392,8 @@ export class SupabaseMultiplayer {
     const channel = this.channel;
     this.channel = null;
     this.connected = false;
+    for (const timer of this.repairTimers.values()) window.clearTimeout(timer);
+    this.repairTimers.clear();
     const untrack = channel ? channel.untrack().catch(() => {}) : Promise.resolve();
     const removeStats = this.deleteOwnStatsOnExit();
     await Promise.all([untrack, removeStats]);
@@ -290,5 +407,4 @@ export function cleanUsername(value) {
   const cleaned = String(value || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 16);
   return cleaned || 'Player';
 }
-
 

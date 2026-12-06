@@ -23,6 +23,8 @@ The SQL gives authenticated players access to their own stats and lets signed-in
 
 `setup.sql` also creates `public.map_bullet_holes`. New bullet impacts are broadcast live and saved there, so they remain on the map across refreshes and when the lobby is empty. The table allows public reads and signed-in inserts; players cannot edit or delete saved marks.
 
+`setup.sql` also creates the shared `player_builds` table and build RPCs. Existing Supabase projects need the included `build_system_migration.sql` applied once; fresh projects can run the full `setup.sql` once. The database enforces 50 placements per player per rolling hour, records 150 HP and repair snapshots, and removes attached builds when their support breaks.
+
 ## Audio and player feedback
 
 - 3D HRTF audio positions footsteps, slides, shots, reloads, and UI sounds around the listener. Remote sounds use a quieter mix. Rain audio crossfades between outdoor and indoor loops.
@@ -31,6 +33,8 @@ The SQL gives authenticated players access to their own stats and lets signed-in
 - The player PNG is used for the favicon, menu portrait, and third-person avatar.
 - Kill, death, headshot, and rain audio files are included in the repository root.
 - Pause settings include mouse sensitivity, FOV, FPS cap, performance mode, separate sound levels, and a fullscreen toggle. Performance mode reduces rendering load and caps rendering at 60 FPS, but cannot guarantee 60 FPS on every device. Hits show a hit marker; deaths start a short kill cam with respawn and weapon-change options.
+- Press **B** to build and use **1/2/3** for wall/floor/ramp; click or tap **PLACE** to set a green preview. Red previews are blocked or unsupported. Nearby builds use **G** to open repair; walls also use **M** to move and **T** to rotate, with **H** to repair. Mobile has a BUILD button and placement controls.
+- Server time sets the shared day/night and rain cycle. Lobby music continues at one-third volume while playing and returns to menu volume in the pause menu.
 
 ## GitHub Pages
 

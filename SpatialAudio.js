@@ -52,6 +52,7 @@ export class SpatialAudio {
     this.lobbyMusicSource = null;
     this.lobbyMusicGain = null;
     this.lobbyMusicEnabled = true;
+    this.lobbyMusicLevel = 1;
   }
 
   async resume() {
@@ -94,7 +95,14 @@ export class SpatialAudio {
       this.lobbyMusicSource = source;
       this.lobbyMusicGain = gain;
     }
-    this.lobbyMusicGain.gain.setTargetAtTime(0.42, this.context.currentTime, 0.28);
+    this.lobbyMusicGain.gain.setTargetAtTime(0.42 * this.lobbyMusicLevel, this.context.currentTime, 0.28);
+  }
+
+  setLobbyMusicLevel(level) {
+    this.lobbyMusicLevel = THREE.MathUtils.clamp(Number(level), 0, 1);
+    if (this.lobbyMusicEnabled && this.lobbyMusicGain) {
+      this.lobbyMusicGain.gain.setTargetAtTime(0.42 * this.lobbyMusicLevel, this.context.currentTime, 0.2);
+    }
   }
 
   async setAmbientMode(mode, intensity = 1) {
@@ -218,4 +226,5 @@ export class SpatialAudio {
     }
   }
 }
+
 

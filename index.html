@@ -19,7 +19,7 @@
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
     <link rel="manifest" href="./manifest.json" />
-    <link rel="stylesheet" href="./style.css?v=25" />
+    <link rel="stylesheet" href="./style.css?v=26" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -54,14 +54,34 @@
       </div>
       <div id="damage-flash" aria-hidden="true"></div>
       <div id="slide-effect" aria-hidden="true"></div>
-      <div id="control-hints"><div><kbd id="hint-chat">ENTER</kbd> TO USE CHAT</div><div><kbd id="hint-forward">W</kbd><kbd id="hint-left">A</kbd><kbd id="hint-backward">S</kbd><kbd id="hint-right">D</kbd> MOVE <kbd id="hint-jump">SPACE</kbd> JUMP</div><div><kbd id="hint-slide">L SHIFT</kbd> SLIDE <kbd id="hint-crouch">CTRL / C</kbd> CROUCH <kbd id="hint-reload">R</kbd> RELOAD</div><div><kbd id="hint-shoot">LMB</kbd>/<kbd id="hint-shoot-key">K</kbd> SHOOT <kbd id="hint-aim">RMB</kbd>/<kbd id="hint-aim-key">L</kbd> ADS <kbd id="hint-view">V</kbd> CHANGE VIEW <kbd>F</kbd> LIGHT</div></div>
+      <div id="control-hints"><div><kbd id="hint-chat">ENTER</kbd> TO USE CHAT</div><div><kbd id="hint-forward">W</kbd><kbd id="hint-left">A</kbd><kbd id="hint-backward">S</kbd><kbd id="hint-right">D</kbd> MOVE <kbd id="hint-jump">SPACE</kbd> JUMP</div><div><kbd id="hint-slide">L SHIFT</kbd> SLIDE <kbd id="hint-crouch">CTRL / C</kbd> CROUCH <kbd id="hint-reload">R</kbd> RELOAD</div><div><kbd id="hint-shoot">LMB</kbd>/<kbd id="hint-shoot-key">K</kbd> SHOOT <kbd id="hint-aim">RMB</kbd>/<kbd id="hint-aim-key">L</kbd> ADS <kbd id="hint-view">V</kbd> CHANGE VIEW <kbd>F</kbd> LIGHT</div><div><kbd>B</kbd> BUILD <kbd>G</kbd> REPAIR NEARBY BUILD</div></div>
       <section id="quick-chat-panel" aria-label="Quick chat"><strong>Quick Chat</strong><div><kbd>1</kbd> Nice shot!</div><div><kbd>2</kbd> Total burst is so tuff!</div><div><kbd>3</kbd> Fuck u asshole</div><div><kbd>4</kbd> U aint tuff</div><div><kbd>5</kbd> Ez shot</div></section>
+      <section id="build-controls" aria-label="Build structures" aria-hidden="true">
+        <div class="build-head"><strong>BUILD</strong><span id="build-limit">0 / 50 this hour</span><button id="build-close" type="button" aria-label="Close build menu">×</button></div>
+        <div class="build-types">
+          <button type="button" data-build-kind="wall" aria-pressed="true">WALL</button>
+          <button type="button" data-build-kind="floor" aria-pressed="false">FLOOR</button>
+          <button type="button" data-build-kind="ramp" aria-pressed="false">RAMP</button>
+        </div>
+        <div id="build-status">Aim to place a wooden structure.</div>
+        <button id="place-build" type="button">PLACE</button>
+      </section>
+      <section id="wall-edit" aria-label="Wall condition" aria-hidden="true" class="hidden">
+        <strong id="wall-edit-title">WOOD WALL</strong>
+        <span id="wall-edit-health">150 / 150 HP</span>
+        <button id="wall-move" type="button">MOVE WALL</button>
+        <button id="wall-rotate" type="button">ROTATE 90°</button>
+        <button id="wall-save" class="hidden" type="button">PLACE WALL HERE</button>
+        <button id="wall-cancel" class="hidden" type="button">CANCEL MOVE</button>
+        <button id="wall-repair" type="button">REPAIR</button>
+        <button id="wall-edit-close" type="button">CLOSE</button>
+      </section>
       <div id="touch-controls" aria-label="Touch controls">
         <div id="touch-stick" aria-label="Movement joystick"><div id="touch-stick-knob"></div></div>
         <div id="touch-actions">
           <button type="button" data-touch="aim">AIM</button><button type="button" data-touch="shoot">FIRE</button>
           <button type="button" data-touch="crouch">CROUCH</button><button type="button" data-touch="slide">SLIDE</button>
-          <button type="button" data-touch="jump">JUMP</button><button type="button" data-touch="reload">RELOAD</button><button type="button" data-touch="flashlight">LIGHT</button>
+          <button type="button" data-touch="jump">JUMP</button><button type="button" data-touch="reload">RELOAD</button><button type="button" data-touch="flashlight">LIGHT</button><button type="button" data-touch="build">BUILD</button>
         </div>
       </div>
       <div id="hit-marker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -194,8 +214,7 @@
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=34"></script>
+    <script type="module" src="./main.js?v=35"></script>
   </body>
 </html>
-
 

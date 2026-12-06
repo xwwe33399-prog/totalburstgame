@@ -35,6 +35,7 @@ export async function loadWorld(scene, onProgress = () => {}) {
   const groundNormal = new THREE.Vector3();
   const ceilingRay = new THREE.Raycaster();
   ceilingRay.far = 8;
+  let buildProvider = null;
   const surfaceAt = (x, z, fromY) => {
     floorRay.set(new THREE.Vector3(x, fromY, z), new THREE.Vector3(0, -1, 0));
     const hits = floorRay.intersectObject(map, true);
@@ -49,8 +50,13 @@ export async function loadWorld(scene, onProgress = () => {}) {
   return {
     map,
     bounds,
+    setBuildProvider(provider) { buildProvider = provider || null; },
     floorHeightAt(x, z, fromY) {
-      return surfaceAt(x, z, fromY)?.y ?? null;
+      const mapFloor = surfaceAt(x, z, fromY)?.y ?? null;
+      const buildFloor = buildProvider?.floorHeightAt(x, z, fromY) ?? null;
+      if (mapFloor == null) return buildFloor;
+      if (buildFloor == null) return mapFloor;
+      return Math.max(mapFloor, buildFloor);
     },
     isIndoor(x, z, feetY) {
       const origin = new THREE.Vector3(x, feetY + 1.35, z);
@@ -68,6 +74,7 @@ export async function loadWorld(scene, onProgress = () => {}) {
       const start = new THREE.Vector3(fromX, feetY + 1.0, fromZ);
       const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
       const wallRay = new THREE.Raycaster(start, direction, 0.08, distance + radius);
+      if (buildProvider?.canMove(fromX, fromZ, feetY, dx, dz, radius) === false) return false;
       return !wallRay.intersectObject(map, true).some((hit) => Math.abs(hit.point.y - start.y) < 0.85);
     },
     findSpawn() {
