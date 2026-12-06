@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { createRenderer } from './renderer.js';
 import { loadWorld } from './loadWorld.js';
 import { FirstPersonPlayer } from './FirstPersonPlayer.js?v=2';
-import { Input } from './Input.js?v=3';
-import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=4';
+import { Input } from './Input.js?v=4';
+import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=5';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
-import { SpatialAudio } from './SpatialAudio.js';
+import { SpatialAudio } from './SpatialAudio.js?v=2';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js';
 import { RemotePlayers } from './RemotePlayers.js?v=3';
-import { RainEffect } from './RainEffect.js?v=2';
+import { RainEffect } from './RainEffect.js?v=3';
 
 const loadingScreen = document.querySelector('#loading-screen');
 const loadingStage = document.querySelector('#loading-stage');
@@ -140,6 +140,7 @@ const sessionKillsLabel = document.querySelector('#session-kills');
 const sessionDeathsLabel = document.querySelector('#session-deaths');
 const sessionTimeLabel = document.querySelector('#session-time');
 const gunSelector = document.querySelector('#gun-selector');
+const lobbyMusicButton = document.querySelector('#lobby-music-toggle');
 const chatMessageIds = new Set();
 const remoteShotAudioAt = new Map();
 let chatHistoryLoaded = false;
@@ -151,6 +152,24 @@ let currentRainIntensity = 0;
 let chatOpen = false;
 let playersPresent = [];
 let leaderboardEntries = [];
+let lobbyMusicMuted = false;
+try { lobbyMusicMuted = localStorage.getItem('totalburst.lobby-music-muted') === 'true'; } catch {}
+
+function updateLobbyMusicButton() {
+  const label = lobbyMusicMuted ? 'Unmute lobby music' : 'Mute lobby music';
+  lobbyMusicButton.setAttribute('aria-label', label);
+  lobbyMusicButton.title = label;
+  lobbyMusicButton.innerHTML = lobbyMusicMuted
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m17 9 5 6m0-6-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+}
+updateLobbyMusicButton();
+lobbyMusicButton.addEventListener('click', () => {
+  lobbyMusicMuted = !lobbyMusicMuted;
+  try { localStorage.setItem('totalburst.lobby-music-muted', String(lobbyMusicMuted)); } catch {}
+  updateLobbyMusicButton();
+  void audio.setLobbyMusicEnabled(!lobbyMusicMuted).catch((error) => console.warn('Lobby music unavailable:', error));
+});
 
 try { usernameInput.value = localStorage.getItem('totalburst.username') || 'Player'; } catch {}
 
@@ -504,6 +523,7 @@ function leaveDeathCamForMenu() {
   gameRoot.classList.remove('game-active', 'death-cam', 'gun-choice-open');
   deathMenu.classList.add('hidden');
   menu.classList.remove('menu-hidden');
+  if (!lobbyMusicMuted) void audio.setLobbyMusicEnabled(true).catch((error) => console.warn('Lobby music unavailable:', error));
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
@@ -831,6 +851,9 @@ function openChat() {
   if (pauseMenuOpen || chatOpen) return;
   chatOpen = true;
   chatBox.classList.add('chat-open');
+  chatInput.readOnly = false;
+  chatInput.placeholder = 'Message…';
+  chatInput.setAttribute('aria-label', 'Chat message');
   chatInput.focus();
 }
 
@@ -838,8 +861,88 @@ function closeChat() {
   if (!chatOpen) return;
   chatOpen = false;
   chatBox.classList.remove('chat-open');
+  chatInput.readOnly = true;
+  chatInput.placeholder = 'Press Enter to chat';
+  chatInput.setAttribute('aria-label', 'Press Enter to chat');
   chatInput.blur();
 }
+
+chatInput.addEventListener('pointerdown', () => { if (!chatOpen) openChat(); });
+
+const touchStick = document.querySelector('#touch-stick');
+const touchKnob = document.querySelector('#touch-stick-knob');
+let stickPointer = null;
+touchStick.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  stickPointer = event.pointerId;
+  touchStick.setPointerCapture(stickPointer);
+  updateTouchStick(event);
+});
+function updateTouchStick(event) {
+  const rect = touchStick.getBoundingClientRect();
+  const dx = event.clientX - (rect.left + rect.width / 2);
+  const dy = event.clientY - (rect.top + rect.height / 2);
+  const radius = rect.width * 0.34;
+  const length = Math.hypot(dx, dy) || 1;
+  const scale = Math.min(1, radius / length);
+  const x = dx * scale;
+  const y = dy * scale;
+  touchKnob.style.transform = `translate(${x}px, ${y}px)`;
+  input.touchSideways = x / radius;
+  input.touchForward = -y / radius;
+}
+touchStick.addEventListener('pointermove', (event) => { if (event.pointerId === stickPointer) updateTouchStick(event); });
+function releaseTouchStick(event) {
+  if (event.pointerId !== stickPointer) return;
+  stickPointer = null;
+  input.touchForward = input.touchSideways = 0;
+  touchKnob.style.transform = 'translate(0, 0)';
+}
+touchStick.addEventListener('pointerup', releaseTouchStick);
+touchStick.addEventListener('pointercancel', releaseTouchStick);
+document.querySelectorAll('[data-touch]').forEach((button) => {
+  const action = button.dataset.touch;
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    button.classList.add('touch-active');
+    if (action === 'shoot') { weaponSystem.fireHeld = true; weaponSystem.shoot(); }
+    else if (action === 'aim') player.isAiming = true;
+    else if (action === 'jump' || action === 'slide' || action === 'reload') input.setTouchAction(action, true);
+    else input.setTouchAction(action, true);
+  });
+  const end = () => {
+    button.classList.remove('touch-active');
+    if (action === 'shoot') weaponSystem.fireHeld = false;
+    else if (action === 'aim') player.isAiming = false;
+    else input.setTouchAction(action, false);
+  };
+  button.addEventListener('pointerup', end);
+  button.addEventListener('pointercancel', end);
+});
+
+let lookPointer = null;
+let lastLookX = 0;
+let lastLookY = 0;
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (!event.pointerType || event.pointerType === 'mouse' || !gameStarted || pauseMenuOpen) return;
+  if (event.clientX < innerWidth * 0.42) return;
+  lookPointer = event.pointerId;
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+  renderer.domElement.setPointerCapture?.(event.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (event.pointerId !== lookPointer || !gameStarted || pauseMenuOpen) return;
+  const dx = event.clientX - lastLookX;
+  const dy = event.clientY - lastLookY;
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+  player.look(dx * 1.5, dy * 1.5);
+});
+const releaseLook = (event) => { if (event.pointerId === lookPointer) lookPointer = null; };
+renderer.domElement.addEventListener('pointerup', releaseLook);
+renderer.domElement.addEventListener('pointercancel', releaseLook);
 
 document.addEventListener('keydown', (event) => {
   if (pendingBinding && !['shoot', 'aim'].includes(pendingBinding)) {
@@ -927,6 +1030,7 @@ document.querySelector('#return-menu-button').addEventListener('click', () => {
   player.setThirdPerson(false);
   ambientMode = null;
   void audio.setAmbientMode(null);
+  if (!lobbyMusicMuted) void audio.setLobbyMusicEnabled(true).catch((error) => console.warn('Lobby music unavailable:', error));
 });
 
 gunSelector.querySelectorAll('[data-weapon]').forEach((button) => {
@@ -944,13 +1048,15 @@ document.querySelector('#gun-picker-back').addEventListener('click', () => gameR
 
 const fullscreenButton = document.querySelector('#fullscreen-button');
 function updateFullscreenLabel() {
-  fullscreenButton.textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN';
+  fullscreenButton.textContent = document.fullscreenElement || document.body.classList.contains('mobile-fullscreen') ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN';
 }
 document.addEventListener('fullscreenchange', updateFullscreenLabel);
 fullscreenButton.addEventListener('click', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
+    else if (document.body.classList.contains('mobile-fullscreen')) document.body.classList.remove('mobile-fullscreen');
+    else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    else document.body.classList.add('mobile-fullscreen');
   } catch (error) { console.warn('Fullscreen change was blocked:', error); }
   updateFullscreenLabel();
 });
@@ -962,6 +1068,7 @@ playButton.addEventListener('click', async () => {
   gameRoot.classList.remove('pause-open');
   gameRoot.classList.add('game-active');
   input.setBlocked(false);
+  void audio.setLobbyMusicEnabled(false);
   const lockRequest = renderer.domElement.requestPointerLock?.();
   if (lockRequest?.catch) lockRequest.catch(() => {});
   await audio.resume();
@@ -1057,6 +1164,7 @@ async function bootGame() {
       loadingScreen.classList.add('loading-hidden');
       menu.classList.remove('menu-hidden');
       gameRoot.classList.add('boot-complete');
+      if (!lobbyMusicMuted) void audio.setLobbyMusicEnabled(true).catch((error) => console.warn('Lobby music unavailable:', error));
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register(new URL('./service-worker.js', import.meta.url)).catch((error) => console.warn('Asset cache worker unavailable:', error));
       }
@@ -1128,7 +1236,7 @@ function frame() {
     remotes.setLighting(modelBrightness);
     displayedBrightness = modelBrightness;
   }
-  currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor);
+  currentRainIntensity = rain.update(dt, isIndoor, timeState.nightFactor, timeState.hour);
   gameRoot.classList.toggle('is-sliding', gameStarted && player.isSliding);
   ambientUpdateTimer += dt;
   if (gameStarted && ambientUpdateTimer >= 0.25) {
@@ -1203,3 +1311,4 @@ function leaveLobby() {
 }
 addEventListener('pagehide', leaveLobby, { once: true });
 addEventListener('beforeunload', leaveLobby, { once: true });
+

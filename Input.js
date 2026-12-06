@@ -11,6 +11,9 @@ export class Input {
     this.viewPressed = false;
     this.reloadPressed = false;
     this.slidePressed = false;
+    this.touchForward = 0;
+    this.touchSideways = 0;
+    this.touchActions = new Set();
     this.blocked = false;
     this.bindings = { ...DEFAULTS };
     this.mouseBindings = { shoot: 'Mouse0', aim: 'Mouse2' };
@@ -40,9 +43,15 @@ export class Input {
   actionForCode(code) { return Object.keys(this.bindings).find((action) => this.bindings[action] === code) || null; }
   matches(action, code) { return this.bindings[action] === code; }
   mouseMatches(action, button) { return this.mouseBindings[action] === `Mouse${button}`; }
-  get forward() { return Number(this.keys.has('forward')) - Number(this.keys.has('backward')); }
-  get sideways() { return Number(this.keys.has('right')) - Number(this.keys.has('left')); }
-  get crouching() { return this.keys.has('crouch'); }
+  get forward() { return Math.max(-1, Math.min(1, Number(this.keys.has('forward')) - Number(this.keys.has('backward')) + this.touchForward)); }
+  get sideways() { return Math.max(-1, Math.min(1, Number(this.keys.has('right')) - Number(this.keys.has('left')) + this.touchSideways)); }
+  get crouching() { return this.keys.has('crouch') || this.touchActions.has('crouch'); }
+  setTouchAction(action, enabled) {
+    if (enabled) this.touchActions.add(action); else this.touchActions.delete(action);
+    if (enabled && action === 'jump') this.jumpPressed = true;
+    if (enabled && action === 'slide') this.slidePressed = true;
+    if (enabled && action === 'reload') this.reloadPressed = true;
+  }
   consumeJump() { const pressed = this.jumpPressed; this.jumpPressed = false; return pressed; }
   consumeViewToggle() { const pressed = this.viewPressed; this.viewPressed = false; return pressed; }
   consumeReload() { const pressed = this.reloadPressed; this.reloadPressed = false; return pressed; }
@@ -62,7 +71,8 @@ export class Input {
     return true;
   }
   save() { try { localStorage.setItem('totalburst.keybinds', JSON.stringify({ keys: this.bindings, mouse: this.mouseBindings })); } catch {} }
-  clear() { this.keys.clear(); this.jumpPressed = false; this.viewPressed = false; this.reloadPressed = false; this.slidePressed = false; }
+  clear() { this.keys.clear(); this.touchActions.clear(); this.touchForward = 0; this.touchSideways = 0; this.jumpPressed = false; this.viewPressed = false; this.reloadPressed = false; this.slidePressed = false; }
   setBlocked(blocked) { this.blocked = Boolean(blocked); if (this.blocked) this.clear(); }
   clearJump() { this.jumpPressed = false; }
 }
+

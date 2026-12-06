@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'totalburst-shell-v2';
+const SHELL_CACHE = 'totalburst-shell-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -40,3 +40,4 @@ self.addEventListener('fetch', (event) => {
     return fresh;
   })());
 });
+

@@ -1,0 +1,13 @@
+{
+  "name": "TOTALBURST TUFF GAME",
+  "short_name": "TOTALBURST",
+  "description": "A low-poly multiplayer arena FPS.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#101619",
+  "theme_color": "#101619",
+  "icons": [{ "src": "./player.png", "sizes": "any", "type": "image/png", "purpose": "any maskable" }]
+}
+

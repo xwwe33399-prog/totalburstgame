@@ -18,6 +18,7 @@ const FILES = {
   death: 'death.mp3',
   rainOutdoor: 'rain_outdoor.mp3',
   rainIndoor: 'rain_indoor.mp3',
+  lobbyMusic: 'lobby-music.mp3',
 };
 
 export class SpatialAudio {
@@ -33,12 +34,12 @@ export class SpatialAudio {
     this.compressor.ratio.value = 4;
     this.master.connect(this.compressor);
     this.compressor.connect(this.context.destination);
-    this.channels = Object.fromEntries(['gun', 'reload', 'footsteps', 'ambient', 'ui'].map((name) => {
+    this.channels = Object.fromEntries(['gun', 'reload', 'footsteps', 'ambient', 'ui', 'lobby'].map((name) => {
       const gain = this.context.createGain();
       gain.connect(this.master);
       return [name, gain];
     }));
-    this.volumeValues = { gun: 1, reload: 1, footsteps: 1, ambient: 0.45, ui: 1 };
+    this.volumeValues = { gun: 1, reload: 1, footsteps: 1, ambient: 0.45, ui: 1, lobby: 1 };
     this.channels.ambient.gain.value = this.volumeValues.ambient;
     this.buffers = new Map();
     this.loading = new Map();
@@ -48,6 +49,9 @@ export class SpatialAudio {
     this.ambientNodes = new Map();
     this.ambientMode = null;
     this.ambientSetup = null;
+    this.lobbyMusicSource = null;
+    this.lobbyMusicGain = null;
+    this.lobbyMusicEnabled = true;
   }
 
   async resume() {
@@ -68,6 +72,29 @@ export class SpatialAudio {
     if (!channel) return;
     this.volumeValues[name] = level;
     channel.gain.setTargetAtTime(level, this.context.currentTime, 0.04);
+  }
+
+  async setLobbyMusicEnabled(enabled) {
+    this.lobbyMusicEnabled = Boolean(enabled);
+    if (!this.lobbyMusicEnabled) {
+      this.lobbyMusicGain?.gain.setTargetAtTime(0, this.context.currentTime, 0.18);
+      return;
+    }
+    await this.resume();
+    const buffer = this.buffers.get('lobbyMusic') || await this.load('lobbyMusic');
+    if (!buffer || !this.lobbyMusicEnabled) return;
+    if (!this.lobbyMusicSource) {
+      const source = this.context.createBufferSource();
+      const gain = this.context.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(gain);
+      gain.connect(this.channels.lobby);
+      source.start();
+      this.lobbyMusicSource = source;
+      this.lobbyMusicGain = gain;
+    }
+    this.lobbyMusicGain.gain.setTargetAtTime(0.42, this.context.currentTime, 0.28);
   }
 
   async setAmbientMode(mode, intensity = 1) {
@@ -98,8 +125,8 @@ export class SpatialAudio {
     }
     const now = this.context.currentTime;
     for (const [name, node] of this.ambientNodes) {
-      const base = mode === 'outdoor' && name === 'rainOutdoor' ? 0.16
-        : mode === 'indoor' && name === 'rainIndoor' ? 0.09 : 0;
+      const base = mode === 'outdoor' && name === 'rainOutdoor' ? 0.9
+        : mode === 'indoor' && name === 'rainIndoor' ? 0.56 : 0;
       node.gain.gain.cancelScheduledValues(now);
       node.gain.gain.setTargetAtTime(base * rainLevel, now, 0.8);
     }
@@ -191,3 +218,4 @@ export class SpatialAudio {
     }
   }
 }
+

@@ -43,7 +43,7 @@ export async function loadWeapon(camera, kind = 'pistol') {
   pivot.add(model);
   weapon.add(pivot);
   weapon.scale.setScalar(Math.min(1, targetLength / longestSide));
-  weapon.rotation.y = Math.PI / 2;
+  weapon.rotation.y = kind === 'minigun' ? -Math.PI / 2 : Math.PI / 2;
   const positions = {
     pistol: [0.34, -0.27, -0.55],
     shotgun: [0.38, -0.29, -0.60],
@@ -96,3 +96,4 @@ export function animateWeapon(weapon, dt, player) {
   weapon.rotation.y = data.baseRotationY + sway * 0.008;
   weapon.rotation.x = -data.recoil * 0.06;
 }
+

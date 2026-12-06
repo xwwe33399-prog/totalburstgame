@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
     <meta name="theme-color" content="#101619" />
     <meta name="description" content="BEST TUFF GAME FPS OMG FREE" />
     <meta property="og:type" content="website" />
@@ -18,7 +18,8 @@
     <meta name="twitter:image" content="https://xwwe33399-prog.github.io/totalburstgame/discord-preview.png" />
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
-    <link rel="stylesheet" href="./style.css?v=19" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="stylesheet" href="./style.css?v=21" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -26,6 +27,15 @@
   <body>
     <main id="game" aria-label="TOTALBURST TUFF GAME">
       <div id="view"></div>
+      <nav id="lobby-tools" aria-label="Lobby links">
+        <button id="lobby-music-toggle" class="lobby-tool" type="button" aria-label="Mute lobby music" title="Mute lobby music">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path class="music-waves" d="M16 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"/></svg>
+        </button>
+        <a id="discord-link" class="lobby-tool" href="https://discord.gg/hyjJTpkyVh" target="_blank" rel="noopener noreferrer" aria-label="Open the TOTALBURST Discord server" title="Discord server">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.7 5.2a18 18 0 0 0-4.4-1.4l-.6 1.2a16 16 0 0 0-5.4 0l-.6-1.2a18 18 0 0 0-4.4 1.4C1.5 9.3.8 13.3 1.2 17.2a18 18 0 0 0 5.4 2.7l1.2-2a11 11 0 0 1-1.9-.9l.5-.4a13 13 0 0 0 11.2 0l.5.4a11 11 0 0 1-1.9.9l1.2 2a18 18 0 0 0 5.4-2.7c.5-4.5-.8-8.5-3.1-12Zm-11.4 9.7c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm7.4 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z"/></svg>
+        </a>
+      </nav>
+      <div id="lobby-credits">Beta Build | Developer: tupak582</div>
       <section id="loading-screen" aria-live="polite" aria-label="Loading game">
         <div class="loading-content">
           <div id="loading-stage">Loading game…</div>
@@ -45,6 +55,14 @@
       <div id="damage-flash" aria-hidden="true"></div>
       <div id="slide-effect" aria-hidden="true"></div>
       <div id="control-hints"><div><kbd id="hint-chat">ENTER</kbd> TO USE CHAT</div><div><kbd id="hint-forward">W</kbd><kbd id="hint-left">A</kbd><kbd id="hint-backward">S</kbd><kbd id="hint-right">D</kbd> MOVE <kbd id="hint-jump">SPACE</kbd> JUMP</div><div><kbd id="hint-slide">L SHIFT</kbd> SLIDE <kbd id="hint-crouch">L CTRL</kbd> CROUCH <kbd id="hint-reload">R</kbd> RELOAD</div><div><kbd id="hint-shoot">LMB</kbd>/<kbd id="hint-shoot-key">K</kbd> SHOOT <kbd id="hint-aim">RMB</kbd>/<kbd id="hint-aim-key">L</kbd> ADS <kbd id="hint-view">Z</kbd> CHANGE VIEW</div></div>
+      <div id="touch-controls" aria-label="Touch controls">
+        <div id="touch-stick" aria-label="Movement joystick"><div id="touch-stick-knob"></div></div>
+        <div id="touch-actions">
+          <button type="button" data-touch="aim">AIM</button><button type="button" data-touch="shoot">FIRE</button>
+          <button type="button" data-touch="crouch">CROUCH</button><button type="button" data-touch="slide">SLIDE</button>
+          <button type="button" data-touch="jump">JUMP</button><button type="button" data-touch="reload">RELOAD</button>
+        </div>
+      </div>
       <div id="hit-marker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div id="kill-banner" aria-live="polite" aria-atomic="true">
         <strong id="kill-title"></strong>
@@ -94,7 +112,7 @@
       <section id="chat" aria-label="Game chat">
         <div id="chat-log" aria-live="polite"><div class="chat-placeholder">Connect to the lobby to chat.</div></div>
         <form id="chat-form">
-          <input id="chat-input" type="text" maxlength="120" autocomplete="off" placeholder="Message…" aria-label="Chat message" />
+          <input id="chat-input" type="text" maxlength="120" autocomplete="off" placeholder="Press Enter to chat" aria-label="Press Enter to chat" readonly />
           <button id="chat-send" type="submit">Send</button>
         </form>
       </section>
@@ -149,6 +167,7 @@
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=27"></script>
+    <script type="module" src="./main.js?v=29"></script>
   </body>
 </html>
+
