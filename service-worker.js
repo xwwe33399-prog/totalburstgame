@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'totalburst-shell-v1';
+const SHELL_CACHE = 'totalburst-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -32,11 +32,11 @@ self.addEventListener('fetch', (event) => {
         return (await cache.match(request)) || (await cache.match('./index.html')) || Response.error();
       }
     }
+    const isCode = /\.(?:js|css)$/i.test(url.pathname);
     const cached = await cache.match(request);
-    if (cached) return cached;
+    if (cached && !isCode) return cached;
     const fresh = await fetch(request);
     if (fresh.ok && fresh.type === 'basic') await cache.put(request, fresh.clone()).catch(() => {});
     return fresh;
   })());
 });
-
