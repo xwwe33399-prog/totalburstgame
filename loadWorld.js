@@ -34,7 +34,7 @@ export async function loadWorld(scene, onProgress = () => {}) {
   const normalMatrix = new THREE.Matrix3();
   const groundNormal = new THREE.Vector3();
   const ceilingRay = new THREE.Raycaster();
-  ceilingRay.far = 8;
+  ceilingRay.far = 5;
   let buildProvider = null;
   const surfaceAt = (x, z, fromY) => {
     floorRay.set(new THREE.Vector3(x, fromY, z), new THREE.Vector3(0, -1, 0));
@@ -44,6 +44,16 @@ export async function loadWorld(scene, onProgress = () => {}) {
       normalMatrix.getNormalMatrix(hit.object.matrixWorld);
       groundNormal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
       if (Math.abs(groundNormal.y) > 0.88) return { y: hit.point.y, normalY: Math.abs(groundNormal.y) };
+    }
+    return null;
+  };
+  const ceilingAt = (x, z, headY) => {
+    ceilingRay.set(new THREE.Vector3(x, headY, z), new THREE.Vector3(0, 1, 0));
+    for (const hit of ceilingRay.intersectObject(map, true)) {
+      if (!hit.face) continue;
+      normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+      groundNormal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+      if (Math.abs(groundNormal.y) > 0.7) return hit.point.y;
     }
     return null;
   };
@@ -57,6 +67,13 @@ export async function loadWorld(scene, onProgress = () => {}) {
       if (mapFloor == null) return buildFloor;
       if (buildFloor == null) return mapFloor;
       return Math.max(mapFloor, buildFloor);
+    },
+    ceilingHeightAt(x, z, headY) {
+      const mapCeiling = ceilingAt(x, z, headY);
+      const buildCeiling = buildProvider?.ceilingHeightAt(x, z, headY) ?? null;
+      if (mapCeiling == null) return buildCeiling;
+      if (buildCeiling == null) return mapCeiling;
+      return Math.min(mapCeiling, buildCeiling);
     },
     isIndoor(x, z, feetY) {
       const origin = new THREE.Vector3(x, feetY + 1.35, z);
