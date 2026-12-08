@@ -190,6 +190,11 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 #game #chat-form { display: none; }
 #game #chat.chat-open #chat-form { display: flex; }
 #chat { z-index: 6; pointer-events: auto; bottom: 24px; }
+#avatar-menu-tools { left: auto; right: 16px; top: 64px; bottom: auto; width: 170px; }
+#avatar-menu-tools { left: clamp(18px, 4vw, 64px); right: auto; top: 34%; bottom: auto; width: min(230px, 25vw); }
+#avatar-menu-tools::before { content: "AVATAR"; display: block; margin-bottom: 5px; color: #fff; font-size: clamp(24px, 2.5vw, 38px); line-height: 1; font-weight: 900; letter-spacing: .04em; text-shadow: 0 2px 6px #000b; }
+#game.pause-open #gun-selector { display: none !important; }
+.setting-toggle small { display: none !important; }
 #health { top: 62px; bottom: auto; left: 16px; z-index: 3; }
 #world-time { margin-top: 3px; font-size: 15px; color: #e5e9ec; }
 #view canvas { cursor: default; }
@@ -200,6 +205,8 @@ body { background: #101619; font-family: Arial, Helvetica, sans-serif; color: #f
 .setting-toggle input { width: 18px; height: 18px; accent-color: #7699b6; }
 .setting-toggle small { grid-column: 1 / -1; color: #aeb8c2; font-size: 11px; }
 @media (max-width: 650px) { #health { top: 58px; left: 12px; bottom: auto; } }
+@media (max-width: 650px) { #avatar-menu-tools { left: auto; right: 10px; top: 64px; bottom: auto; width: 128px; gap: 5px; } }
+@media (max-width: 650px) { #avatar-menu-tools { left: 12px; right: auto; top: 32%; bottom: auto; width: min(150px, 38vw); gap: 5px; } #avatar-menu-tools::before { font-size: 24px; } }
 
 .gun-selector {
   display: none;
