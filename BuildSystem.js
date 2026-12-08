@@ -97,6 +97,7 @@ export class BuildSystem {
     this.validatedAt = 0;
     this.lastValid = false;
     this.lastPreviewValid = null;
+    this.previewUpdateAt = 0;
     this.editWallId = null;
     this.editReturnKind = 'wall';
     this.createPreview();
@@ -113,6 +114,7 @@ export class BuildSystem {
   setKind(kind) {
     if (!SPECS[kind] || this.kind === kind) return;
     this.kind = kind;
+    this.candidate = null;
     this.lastPreviewValid = null;
     this.scene.remove(this.preview);
     this.preview.traverse((part) => { if (part.isMesh) { part.geometry.dispose(); part.material.dispose(); } });
@@ -215,6 +217,10 @@ export class BuildSystem {
       if (alpha <= 0) { this.disposeMesh(effect.mesh); this.breaking.splice(i, 1); }
     }
     if (!this.mode) return;
+    // Avoid re-running expensive recursive raycasts across the large map on every render frame.
+    const now = performance.now();
+    if (now - this.previewUpdateAt < 90) return;
+    this.previewUpdateAt = now;
     const spec = SPECS[this.kind];
     this.camera.updateMatrixWorld();
     const origin = this.camera.getWorldPosition(new THREE.Vector3());
@@ -242,6 +248,7 @@ export class BuildSystem {
           p.x = Math.round(p.x / 0.5) * 0.5; p.z = Math.round(p.z / 0.5) * 0.5;
           y = Math.round(hit.point.y / 0.5) * 0.5;
           parentId = hit.object.userData.buildId || null;
+          sideAttach = !buildHit;
         }
       } else {
         const faceNormal = hit.face?.normal?.clone().transformDirection(hit.object.matrixWorld);
@@ -293,35 +300,30 @@ export class BuildSystem {
   }
 
   isClear(record, ignoreId = null) {
-    const spec = SPECS[record.kind];
-    const centerY = record.y + (record.kind === 'wall' ? 0 : record.kind === 'ramp' ? 1 : 0);
-    const yaw = Number(record.yaw) || 0;
-    const localDepth = record.kind === 'ramp' ? 5.2 : record.kind === 'floor' ? 4 : spec.depth;
-    const halfX = (Math.abs(Math.cos(yaw)) * spec.width + Math.abs(Math.sin(yaw)) * localDepth) / 2 - 0.08;
-    const halfY = (record.kind === 'wall' ? spec.height : record.kind === 'ramp' ? 2.05 : 0.12) / 2;
-    const halfZ = (Math.abs(Math.sin(yaw)) * spec.width + Math.abs(Math.cos(yaw)) * localDepth) / 2 - 0.08;
-    const points = [[0, 0, 0], [-halfX, 0, -halfZ], [halfX, 0, -halfZ], [-halfX, 0, halfZ], [halfX, 0, halfZ]];
+    const footprint = (item) => ({
+      cx: Number(item.x), cz: Number(item.z), yaw: Number(item.yaw) || 0,
+      hx: 2, hz: item.kind === 'wall' ? 0.14 : item.kind === 'floor' ? 2 : 2.6,
+      cy: Number(item.y), hy: item.kind === 'wall' ? 1.5 : item.kind === 'ramp' ? 1.08 : 0.12,
+    });
+    const candidate = footprint(record);
+    const axes = (a) => [[Math.cos(a.yaw), Math.sin(a.yaw)], [-Math.sin(a.yaw), Math.cos(a.yaw)]];
+    const projectRadius = (box, axis) => {
+      const [xAxis, zAxis] = axes(box);
+      return box.hx * Math.abs(xAxis[0] * axis[0] + xAxis[1] * axis[1])
+        + box.hz * Math.abs(zAxis[0] * axis[0] + zAxis[1] * axis[1]);
+    };
     for (const mesh of this.nearby(record.x, record.z, 7)) {
       if (mesh.userData.buildId === ignoreId) continue;
-      const a = new THREE.Box3().setFromObject(mesh);
-      const candidate = new THREE.Box3(new THREE.Vector3(record.x - halfX, centerY - halfY, record.z - halfZ), new THREE.Vector3(record.x + halfX, centerY + halfY, record.z + halfZ));
-      if (candidate.intersectsBox(a)) return false;
-    }
-    const mapRay = new THREE.Raycaster();
-    const dirs = [new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,-1,0), new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1)];
-    for (const [ox, oy, oz] of points) {
-      const point = new THREE.Vector3(record.x + ox, centerY + oy, record.z + oz);
-      for (const dir of [dirs[2], dirs[3]]) {
-        mapRay.set(point, dir); mapRay.far = Math.max(0.04, halfY - 0.025);
-        if (mapRay.intersectObject(this.world.map, true).some((entry) => entry.distance > 0.025)) return false;
+      const other = footprint(mesh.userData.record);
+      const verticalOverlap = Math.min(candidate.cy + candidate.hy, other.cy + other.hy)
+        - Math.max(candidate.cy - candidate.hy, other.cy - other.hy);
+      if (verticalOverlap <= 0.16) continue;
+      let intersects = true;
+      for (const axis of [...axes(candidate), ...axes(other)]) {
+        const distance = Math.abs((candidate.cx - other.cx) * axis[0] + (candidate.cz - other.cz) * axis[1]);
+        if (projectRadius(candidate, axis) + projectRadius(other, axis) - distance <= 0.16) { intersects = false; break; }
       }
-    }
-    const center = new THREE.Vector3(record.x, centerY, record.z);
-    const actualHalfX = halfX + (record.kind === 'floor' ? 0.13 : 0.08);
-    const actualHalfZ = halfZ + (record.kind === 'floor' ? 0.13 : 0.08);
-    for (const [dir, extent] of [[dirs[0], actualHalfX], [dirs[1], actualHalfX], [dirs[4], actualHalfZ], [dirs[5], actualHalfZ]]) {
-      mapRay.set(center, dir); mapRay.far = Math.max(0.04, extent - 0.025);
-      if (mapRay.intersectObject(this.world.map, true).some((entry) => entry.distance > 0.025)) return false;
+      if (intersects) return false;
     }
     return true;
   }
@@ -436,18 +438,21 @@ export class BuildSystem {
 
   canMove(fromX, fromZ, feetY, dx, dz, radius) {
     const nextX = fromX + dx, nextZ = fromZ + dz;
-    const loY = feetY + 0.25, hiY = feetY + 1.7;
+    const loY = feetY + 0.2, hiY = feetY + 1.75;
     for (const mesh of this.nearby(nextX, nextZ, radius + 5)) {
-      const box = new THREE.Box3().setFromObject(mesh);
-      if (hiY <= box.min.y + 0.04 || loY >= box.max.y - 0.04) continue;
-      if (['floor', 'ramp'].includes(mesh.userData.kind)) {
-        const floorRay = new THREE.Raycaster(new THREE.Vector3(nextX, feetY + 2.5, nextZ), this.down, 0, 4.5);
-        const top = floorRay.intersectObject(mesh, true)[0];
-        if (top && feetY >= top.point.y - 0.16 && feetY <= top.point.y + 0.3) continue;
-      }
-      const closestX = THREE.MathUtils.clamp(nextX, box.min.x, box.max.x);
-      const closestZ = THREE.MathUtils.clamp(nextZ, box.min.z, box.max.z);
-      if ((nextX - closestX) ** 2 + (nextZ - closestZ) ** 2 < radius ** 2) return false;
+      const record = mesh.userData.record;
+      // Floors and ramps are walkable surfaces, not solid boxes. Treating their
+      // complete bounding volume as a wall trapped the player and blocked jumps.
+      if (record.kind !== 'wall') continue;
+      const wallBottom = record.y - 1.5, wallTop = record.y + 1.5;
+      if (hiY <= wallBottom + 0.04 || loY >= wallTop - 0.04) continue;
+      const yaw = Number(record.yaw) || 0;
+      const wx = nextX - record.x, wz = nextZ - record.z;
+      const localX = Math.cos(yaw) * wx - Math.sin(yaw) * wz;
+      const localZ = Math.sin(yaw) * wx + Math.cos(yaw) * wz;
+      const closestX = THREE.MathUtils.clamp(localX, -2, 2);
+      const closestZ = THREE.MathUtils.clamp(localZ, -0.14, 0.14);
+      if ((localX - closestX) ** 2 + (localZ - closestZ) ** 2 < radius ** 2) return false;
     }
     return true;
   }
@@ -457,10 +462,19 @@ export class BuildSystem {
     for (const mesh of this.nearby(x, z, 7)) {
       const record = mesh.userData.record;
       if (!['floor', 'ramp'].includes(record.kind)) continue;
-      const local = this.tmp.set(x, record.y + 3, z);
-      const floorRay = new THREE.Raycaster(local, this.down, 0, 6);
-      const hit = floorRay.intersectObject(mesh, true)[0];
-      if (hit && hit.point.y <= fromY + 0.08 && (best == null || hit.point.y > best)) best = hit.point.y;
+      const yaw = Number(record.yaw) || 0;
+      const dx = x - record.x, dz = z - record.z;
+      const localX = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
+      const localZ = Math.sin(yaw) * dx + Math.cos(yaw) * dz;
+      let surfaceY;
+      if (record.kind === 'floor') {
+        if (Math.abs(localX) > 2 || Math.abs(localZ) > 2) continue;
+        surfaceY = record.y + 0.11;
+      } else {
+        if (Math.abs(localX) > 2 || Math.abs(localZ) > 2.6) continue;
+        surfaceY = record.y + 0.12 - localZ * 0.37;
+      }
+      if (surfaceY <= fromY + 0.08 && (best === null || surfaceY > best)) best = surfaceY;
     }
     return best;
   }
