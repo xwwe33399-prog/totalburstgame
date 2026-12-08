@@ -425,3 +425,7 @@ body.mobile-fullscreen, body.mobile-fullscreen #game { position: fixed; inset: 0
   .avatar-gallery-footer { gap: 5px; }
   .avatar-gallery-footer .menu-button { min-width: 0; padding: 9px 7px; font-size: 11px; }
 }
+
+/* Keep avatar actions clear of chat on short screens too. */
+#avatar-menu-tools { left: auto; right: 16px; top: 64px; bottom: auto; width: 170px; }
+@media (max-width: 650px) { #avatar-menu-tools { left: auto; right: 10px; top: 64px; bottom: auto; width: 128px; gap: 5px; } }
