@@ -114,7 +114,6 @@ export class BuildSystem {
   setKind(kind) {
     if (!SPECS[kind] || this.kind === kind) return;
     this.kind = kind;
-    this.candidate = null;
     this.lastPreviewValid = null;
     this.scene.remove(this.preview);
     this.preview.traverse((part) => { if (part.isMesh) { part.geometry.dispose(); part.material.dispose(); } });
@@ -217,7 +216,8 @@ export class BuildSystem {
       if (alpha <= 0) { this.disposeMesh(effect.mesh); this.breaking.splice(i, 1); }
     }
     if (!this.mode) return;
-    // Avoid re-running expensive recursive raycasts across the large map on every render frame.
+    // The map is a large GLB. Updating the placement ray and its validation on
+    // every render frame caused a noticeable hitch, especially for ramps.
     const now = performance.now();
     if (now - this.previewUpdateAt < 90) return;
     this.previewUpdateAt = now;
@@ -438,21 +438,26 @@ export class BuildSystem {
 
   canMove(fromX, fromZ, feetY, dx, dz, radius) {
     const nextX = fromX + dx, nextZ = fromZ + dz;
-    const loY = feetY + 0.2, hiY = feetY + 1.75;
+    const loY = feetY + 0.15, hiY = feetY + 1.9;
     for (const mesh of this.nearby(nextX, nextZ, radius + 5)) {
       const record = mesh.userData.record;
-      // Floors and ramps are walkable surfaces, not solid boxes. Treating their
-      // complete bounding volume as a wall trapped the player and blocked jumps.
-      if (record.kind !== 'wall') continue;
-      const wallBottom = record.y - 1.5, wallTop = record.y + 1.5;
-      if (hiY <= wallBottom + 0.04 || loY >= wallTop - 0.04) continue;
       const yaw = Number(record.yaw) || 0;
-      const wx = nextX - record.x, wz = nextZ - record.z;
-      const localX = Math.cos(yaw) * wx - Math.sin(yaw) * wz;
-      const localZ = Math.sin(yaw) * wx + Math.cos(yaw) * wz;
-      const closestX = THREE.MathUtils.clamp(localX, -2, 2);
-      const closestZ = THREE.MathUtils.clamp(localZ, -0.14, 0.14);
-      if ((localX - closestX) ** 2 + (localZ - closestZ) ** 2 < radius ** 2) return false;
+      const dxLocal = Math.cos(yaw) * (nextX - record.x) - Math.sin(yaw) * (nextZ - record.z);
+      const dzLocal = Math.sin(yaw) * (nextX - record.x) + Math.cos(yaw) * (nextZ - record.z);
+      if (record.kind === 'wall') {
+        if (hiY <= record.y - 1.5 || loY >= record.y + 1.5) continue;
+        const closestX = THREE.MathUtils.clamp(dxLocal, -2, 2);
+        const closestZ = THREE.MathUtils.clamp(dzLocal, -0.14, 0.14);
+        if ((dxLocal - closestX) ** 2 + (dzLocal - closestZ) ** 2 < radius ** 2) return false;
+      } else if (record.kind === 'floor') {
+        if (Math.abs(dxLocal) > 2 + radius || Math.abs(dzLocal) > 2 + radius) continue;
+        const top = record.y + 0.11;
+        if (feetY < top - 0.22 && hiY > top - 0.12) return false;
+      } else if (record.kind === 'ramp') {
+        if (Math.abs(dxLocal) > 2 + radius || Math.abs(dzLocal) > 2.6 + radius) continue;
+        const surfaceY = record.y + 0.12 - dzLocal * 0.37;
+        if (surfaceY > feetY + 0.48 && surfaceY < hiY) return false;
+      }
     }
     return true;
   }
@@ -474,7 +479,29 @@ export class BuildSystem {
         if (Math.abs(localX) > 2 || Math.abs(localZ) > 2.6) continue;
         surfaceY = record.y + 0.12 - localZ * 0.37;
       }
-      if (surfaceY <= fromY + 0.08 && (best === null || surfaceY > best)) best = surfaceY;
+      if (surfaceY <= fromY + 0.08 && (best == null || surfaceY > best)) best = surfaceY;
+    }
+    return best;
+  }
+
+  ceilingHeightAt(x, z, headY) {
+    let best = null;
+    for (const mesh of this.nearby(x, z, 7)) {
+      const record = mesh.userData.record;
+      if (!['floor', 'ramp'].includes(record.kind)) continue;
+      const yaw = Number(record.yaw) || 0;
+      const dx = x - record.x, dz = z - record.z;
+      const localX = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
+      const localZ = Math.sin(yaw) * dx + Math.cos(yaw) * dz;
+      let surfaceY;
+      if (record.kind === 'floor') {
+        if (Math.abs(localX) > 2 || Math.abs(localZ) > 2) continue;
+        surfaceY = record.y + 0.11;
+      } else {
+        if (Math.abs(localX) > 2 || Math.abs(localZ) > 2.6) continue;
+        surfaceY = record.y + 0.12 - localZ * 0.37;
+      }
+      if (surfaceY >= headY - 0.05 && (best === null || surfaceY < best)) best = surfaceY;
     }
     return best;
   }
