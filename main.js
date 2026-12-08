@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { createRenderer } from './renderer.js';
-import { loadWorld } from './loadWorld.js';
-import { FirstPersonPlayer } from './FirstPersonPlayer.js?v=2';
+import { createRenderer } from './renderer.js?v=2';
+import { loadWorld } from './loadWorld.js?v=2';
+import { FirstPersonPlayer } from './FirstPersonPlayer.js?v=3';
 import { Input } from './Input.js?v=5';
 import { loadWeapon, animateWeapon, preloadWeaponAssets } from './WeaponModel.js?v=5';
 import { WeaponSystem, WEAPONS } from './WeaponSystem.js';
 import { SpatialAudio } from './SpatialAudio.js?v=3';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js?v=2';
-import { RemotePlayers } from './RemotePlayers.js?v=4';
+import { RemotePlayers } from './RemotePlayers.js?v=5';
 import { RainEffect } from './RainEffect.js?v=4';
-import { BuildSystem } from './BuildSystem.js?v=2';
+import { BuildSystem } from './BuildSystem.js?v=3';
 
 const loadingScreen = document.querySelector('#loading-screen');
 const loadingStage = document.querySelector('#loading-stage');
@@ -49,11 +49,11 @@ scene.add(hemisphere);
 const sun = new THREE.DirectionalLight(0xffedcf, 2.5);
 sun.position.set(-80, 120, 55);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -110;
-sun.shadow.camera.right = 110;
-sun.shadow.camera.top = 110;
-sun.shadow.camera.bottom = -110;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -75;
+sun.shadow.camera.right = 75;
+sun.shadow.camera.top = 75;
+sun.shadow.camera.bottom = -75;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 320;
 sun.shadow.bias = -0.00015;
@@ -106,9 +106,10 @@ function updateWorldTime(dt) {
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 900);
 scene.add(camera);
 const renderer = createRenderer(document.querySelector('#view'));
-const flashlight = new THREE.SpotLight(0xfff0cf, 4.5, 42, Math.PI / 7, 0.55, 1.4);
+const flashlight = new THREE.SpotLight(0xfff0cf, 18, 72, Math.PI / 3.2, 0.62, 1.1);
 const flashlightTarget = new THREE.Object3D();
-flashlightTarget.position.set(0, 0, -1);
+flashlight.position.set(0, -0.035, 0.08);
+flashlightTarget.position.set(0, -0.02, -1.5);
 camera.add(flashlight, flashlightTarget);
 flashlight.target = flashlightTarget;
 flashlight.castShadow = false;
@@ -126,6 +127,34 @@ const menuAvatarFront = new THREE.MeshBasicMaterial({ map: player.avatar.materia
 const menuAvatarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.2, 0.075), [menuAvatarSide, menuAvatarSide, menuAvatarSide, menuAvatarSide, menuAvatarFront, menuAvatarFront]);
 menuAvatarMesh.frustumCulled = false;
 menuAvatar.add(menuAvatarMesh);
+const menuTagCanvas = document.createElement('canvas');
+menuTagCanvas.width = 512;
+menuTagCanvas.height = 96;
+const menuTagTexture = new THREE.CanvasTexture(menuTagCanvas);
+menuTagTexture.colorSpace = THREE.SRGBColorSpace;
+const menuTagMaterial = new THREE.MeshBasicMaterial({ map: menuTagTexture, transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide });
+const menuTag = new THREE.Group();
+const menuTagFront = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), menuTagMaterial);
+const menuTagBack = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), menuTagMaterial);
+menuTagBack.rotation.y = Math.PI;
+menuTagBack.position.z = -0.004;
+menuTag.add(menuTagFront, menuTagBack);
+menuTag.position.set(0, 1.28, 0.052);
+menuTag.renderOrder = 2;
+menuAvatar.add(menuTag);
+function updateMenuAvatarName() {
+  const context = menuTagCanvas.getContext('2d');
+  context.clearRect(0, 0, menuTagCanvas.width, menuTagCanvas.height);
+  context.fillStyle = 'rgba(0,0,0,0.5)';
+  context.fillRect(0, 0, menuTagCanvas.width, menuTagCanvas.height);
+  context.fillStyle = '#fff';
+  context.font = '700 52px Arial, sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(cleanUsername(document.querySelector('#username')?.value || 'Player'), 256, 49, 480);
+  menuTagTexture.needsUpdate = true;
+}
+updateMenuAvatarName();
 camera.add(menuAvatar);
 camera.layers.enable(1); // The menu camera can show the local and remote player sprites.
 
@@ -168,9 +197,9 @@ const sessionDeathsLabel = document.querySelector('#session-deaths');
 const sessionTimeLabel = document.querySelector('#session-time');
 const gunSelector = document.querySelector('#gun-selector');
 const lobbyMusicButton = document.querySelector('#lobby-music-toggle');
-const chatMessageIds = new Set();
+const chatMessages = new Map();
+let chatLocalMessageId = 0;
 const remoteShotAudioAt = new Map();
-let chatHistoryLoaded = false;
 let pauseMenuOpen = false;
 let ambientMode = null;
 let ambientUpdateTimer = 0;
@@ -203,31 +232,40 @@ lobbyMusicButton.addEventListener('click', () => {
 });
 
 try { usernameInput.value = localStorage.getItem('totalburst.username') || 'Player'; } catch {}
+updateMenuAvatarName();
 
-function appendChat(username, text, system = false, messageId = null) {
-  if (messageId && chatMessageIds.has(messageId)) return;
-  if (messageId) chatMessageIds.add(messageId);
-  if (chatLog.querySelector('.chat-placeholder')) chatLog.replaceChildren();
-  const row = document.createElement('div');
-  row.className = system ? 'chat-message chat-placeholder' : 'chat-message';
-  if (system) row.textContent = text;
-  else {
-    const name = document.createElement('span');
-    name.className = 'chat-name';
-    name.textContent = `${cleanUsername(username)}: `;
-    row.append(name, document.createTextNode(String(text).slice(0, 120)));
+function renderChatMessages() {
+  const visible = [...chatMessages.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-40);
+  chatLog.replaceChildren();
+  for (const message of visible) {
+    const row = document.createElement('div');
+    row.className = message.system ? 'chat-message chat-placeholder' : 'chat-message';
+    if (message.system) row.textContent = message.text;
+    else {
+      const name = document.createElement('span');
+      name.className = 'chat-name';
+      name.textContent = `${cleanUsername(message.username)}: `;
+      row.append(name, document.createTextNode(String(message.text).slice(0, 120)));
+    }
+    chatLog.appendChild(row);
   }
-  chatLog.appendChild(row);
-  while (chatLog.children.length > 40) chatLog.firstElementChild.remove();
   chatLog.scrollTop = chatLog.scrollHeight;
 }
 
+function appendChat(username, text, system = false, messageId = null, createdAt = new Date().toISOString()) {
+  const id = messageId || `local-${++chatLocalMessageId}`;
+  if (chatMessages.has(id)) return;
+  chatMessages.set(id, { id, username, text, system, created_at: createdAt });
+  renderChatMessages();
+}
+
 function renderChatHistory(messages) {
-  if (chatHistoryLoaded) return;
-  chatHistoryLoaded = true;
-  chatLog.replaceChildren();
-  chatMessageIds.clear();
-  for (const message of messages) appendChat(message.username, message.text, false, message.id);
+  // Merge DB history with Realtime messages; a late history response must not
+  // erase messages that arrived after the subscription became live.
+  for (const message of messages) {
+    if (!chatMessages.has(message.id)) chatMessages.set(message.id, { ...message, system: false });
+  }
+  renderChatMessages();
 }
 
 function renderLeaderboard(entries = leaderboardEntries) {
@@ -999,6 +1037,7 @@ usernameInput.addEventListener('change', () => {
   try { localStorage.setItem('totalburst.username', usernameInput.value); } catch {}
   void network.setUsername(usernameInput.value).catch((error) => console.warn(error));
 });
+usernameInput.addEventListener('input', updateMenuAvatarName);
 
 const settings = { sensitivity: 1, master: 0.65, lobby: 0.65, gun: 1, ambient: 0.45, footsteps: 1, reload: 1, fov: 65, fpsCap: 120, resolution: 1, vsync: true, performanceMode: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('totalburst.settings') || '{}')); } catch {}
@@ -1061,7 +1100,10 @@ function applyRenderQuality() {
   const reduced = manual || autoQualityStage >= 1;
   renderer.shadowMap.enabled = !reduced;
   sun.castShadow = !reduced;
-  const dprCap = (manual ? 1 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.maxPixelRatio) * settings.resolution;
+  camera.far = manual ? 240 : 900;
+  camera.updateProjectionMatrix();
+  const qualityPixelRatio = manual ? 0.78 : autoQualityStage >= 2 ? 0.82 : reduced ? 1 : renderer.maxPixelRatio;
+  const dprCap = qualityPixelRatio * settings.resolution;
   renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
   if (typeof rain.setQualityEnabled === 'function') rain.setQualityEnabled(!manual && autoQualityStage < 3);
   renderer.setSize(innerWidth, innerHeight);
@@ -1622,7 +1664,7 @@ void bootGame();
 
 const clock = new THREE.Clock();
 let fpsFrames = 0;
-let fpsTime = 0;
+let lastFpsSampleAt = performance.now();
 let lastRenderAt = 0;
 function frame() {
   requestAnimationFrame(frame);
@@ -1642,7 +1684,7 @@ function frame() {
       stateSendTimer = 0;
       if (network.connected) network.sendState({
         x: player.position.x, y: player.position.y, z: player.position.z,
-        yaw: player.yaw, crouching: player.isCrouching, sliding: player.isSliding,
+        yaw: player.yaw, crouching: player.isCrouching, sliding: player.isSliding, grounded: player.grounded,
       });
     }
   } else if (!gameStarted && menuBounds) {
@@ -1708,21 +1750,6 @@ function frame() {
   const healthNumber = document.querySelector('#health-number');
   if (healthNumber && healthNumber.textContent !== String(player.health)) healthNumber.textContent = String(player.health);
   healthFill.style.backgroundColor = player.health > 60 ? '#8dbb8b' : player.health > 30 ? '#d5b66e' : '#c97973';
-  fpsFrames++;
-  fpsTime += dt;
-  if (fpsTime >= 0.3) {
-    const measuredFps = Math.round(fpsFrames / fpsTime);
-    fpsLabel.textContent = `FPS: ${measuredFps}`;
-    lowFpsPeriods = measuredFps < 48 ? lowFpsPeriods + 1 : Math.max(0, lowFpsPeriods - 1);
-    if (!settings.performanceMode && lowFpsPeriods >= 3 && autoQualityStage < 3) {
-      autoQualityStage += 1;
-      lowFpsPeriods = 0;
-      applyRenderQuality();
-      fpsLabel.textContent = `FPS: ${measuredFps} · quality reduced`;
-    }
-    fpsFrames = 0;
-    fpsTime = 0;
-  }
   if (network.connected && performance.now() - lastPingAt >= 3000) {
     lastPingAt = performance.now();
     void network.updatePing().catch(() => updatePingColor());
@@ -1740,6 +1767,22 @@ function frame() {
   if (!renderInterval || renderNow - lastRenderAt >= renderInterval) {
     lastRenderAt = renderNow;
     renderer.render(scene, camera);
+    fpsFrames++;
+    const fpsElapsed = renderNow - lastFpsSampleAt;
+    if (fpsElapsed >= 500) {
+      const measuredFps = Math.round(fpsFrames * 1000 / fpsElapsed);
+      fpsLabel.textContent = `FPS: ${measuredFps}`;
+      const targetFps = fpsCap > 0 ? fpsCap : Infinity;
+      const lowForDevice = targetFps >= 48 && measuredFps < Math.min(48, targetFps * 0.8);
+      lowFpsPeriods = lowForDevice ? lowFpsPeriods + 1 : Math.max(0, lowFpsPeriods - 1);
+      if (!settings.performanceMode && lowFpsPeriods >= 3 && autoQualityStage < 3) {
+        autoQualityStage += 1;
+        lowFpsPeriods = 0;
+        applyRenderQuality();
+      }
+      fpsFrames = 0;
+      lastFpsSampleAt = renderNow;
+    }
   }
 }
 
