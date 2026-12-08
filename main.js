@@ -9,7 +9,7 @@ import { SpatialAudio } from './SpatialAudio.js?v=3';
 import { SupabaseMultiplayer, cleanUsername } from './SupabaseMultiplayer.js?v=2';
 import { RemotePlayers } from './RemotePlayers.js?v=4';
 import { RainEffect } from './RainEffect.js?v=4';
-import { BuildSystem } from './BuildSystem.js?v=1';
+import { BuildSystem } from './BuildSystem.js?v=2';
 
 const loadingScreen = document.querySelector('#loading-screen');
 const loadingStage = document.querySelector('#loading-stage');
