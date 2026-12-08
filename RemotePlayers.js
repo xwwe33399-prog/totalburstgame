@@ -9,6 +9,43 @@ export class RemotePlayers {
     this.loader = new THREE.TextureLoader();
     this.loader.setCrossOrigin('anonymous');
     this.lighting = 1;
+    this.nameTextures = new Map();
+  }
+
+  makeNameplate(name) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 96;
+    const context = canvas.getContext('2d');
+    context.fillStyle = 'rgba(0,0,0,0.5)';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#fff';
+    context.font = '700 52px Arial, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(String(name || 'Player').slice(0, 18), 256, 49, 480);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  setNameplate(remote, name) {
+    const label = String(name || 'Player').slice(0, 18);
+    if (remote.name === label) return;
+    remote.name = label;
+    if (remote.nameTag) {
+      this.scene.remove(remote.nameTag);
+      remote.nameTag.material.map?.dispose();
+      remote.nameTag.material.dispose();
+    }
+    const texture = this.makeNameplate(label);
+    const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: true, depthWrite: false });
+    const tag = new THREE.Sprite(material);
+    tag.layers.set(0);
+    tag.scale.set(2.35, 0.44, 1);
+    tag.renderOrder = 1;
+    this.scene.add(tag);
+    remote.nameTag = tag;
   }
 
   setLighting(value) {
@@ -30,13 +67,15 @@ export class RemotePlayers {
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.58, 18), new THREE.MeshBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.28, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2;
       this.scene.add(shadow);
-      remote = { sprite, shadow, state: null, target: new THREE.Vector3(), samples: [] };
+      remote = { sprite, shadow, nameTag: null, name: '', groundY: state.y, state: null, target: new THREE.Vector3(), samples: [] };
       this.players.set(state.user_id, remote);
     }
+    this.setNameplate(remote, state.username);
     if (state.avatar_url && remote.avatarUrl !== state.avatar_url) this.updateAvatar(state.user_id, state.avatar_url);
+    if (state.grounded || !remote.state) remote.groundY = state.y;
     remote.state = state;
     const receivedAt = performance.now();
-    remote.samples.push({ receivedAt, x: state.x, y: state.y, z: state.z, crouching: Boolean(state.crouching || state.sliding) });
+    remote.samples.push({ receivedAt, x: state.x, y: state.y, z: state.z, crouching: Boolean(state.crouching || state.sliding), grounded: Boolean(state.grounded) });
     if (remote.samples.length > 12) remote.samples.shift();
     const height = state.crouching || state.sliding ? 1.35 : 2.1;
     remote.target.set(state.x, state.y + height * 0.5, state.z);
@@ -76,8 +115,11 @@ export class RemotePlayers {
       if (!ids.has(id)) {
         this.scene.remove(remote.sprite);
         this.scene.remove(remote.shadow);
+        if (remote.nameTag) this.scene.remove(remote.nameTag);
         remote.sprite.material.dispose();
         remote.shadow.material.dispose();
+        remote.nameTag?.material.map?.dispose();
+        remote.nameTag?.material.dispose();
         this.players.delete(id);
       }
     }
@@ -119,7 +161,12 @@ export class RemotePlayers {
       remote.target.set(x, y + height * 0.5, z);
       const alpha = 1 - Math.exp(-24 * Math.min(delta, 0.05));
       remote.sprite.position.lerp(remote.target, alpha);
-      remote.shadow.position.set(remote.sprite.position.x, y + 0.018, remote.sprite.position.z);
+      remote.nameTag?.position.set(remote.sprite.position.x, remote.sprite.position.y + height * 0.5 + 0.22, remote.sprite.position.z);
+      const airborne = Math.max(0, y - remote.groundY);
+      remote.shadow.position.set(remote.sprite.position.x, remote.groundY + 0.018, remote.sprite.position.z);
+      const shadowScale = 1 + airborne * 0.12;
+      remote.shadow.scale.set(shadowScale, shadowScale, 1);
+      remote.shadow.material.opacity = 0.28 / (1 + airborne * 0.35);
       remote.sprite.scale.y = THREE.MathUtils.damp(remote.sprite.scale.y, height, 24, Math.min(delta, 0.05));
     }
   }
@@ -137,4 +184,3 @@ export class RemotePlayers {
     return this.players.get(id)?.state || null;
   }
 }
-
