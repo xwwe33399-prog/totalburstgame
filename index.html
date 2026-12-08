@@ -19,7 +19,7 @@
     <title>TOTALBURST TUFF GAME</title>
     <link rel="icon" type="image/png" href="./player.png" />
     <link rel="manifest" href="./manifest.json" />
-    <link rel="stylesheet" href="./style.css?v=27" />
+    <link rel="stylesheet" href="./style.css?v=28" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
     </script>
@@ -197,8 +197,8 @@
             <label class="setting-row"><span>Field of view <output id="fov-value">65°</output></span><input id="fov-setting" type="range" min="50" max="100" step="1" value="65"></label>
             <label class="setting-row"><span>FPS cap</span><select id="fps-cap-setting"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120" selected>120 FPS</option><option value="180">180 FPS</option><option value="240">240 FPS</option><option value="0">Unlimited</option></select></label>
             <label class="setting-row"><span>Render resolution</span><select id="resolution-setting"><option value="1">100%</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.5">50%</option></select></label>
-            <label class="setting-toggle"><span>Sync to display (60 FPS limit)</span><input id="vsync-setting" type="checkbox" checked><small>Caps rendered frames at 60 FPS. The browser still synchronizes final display output.</small></label>
-            <label class="setting-toggle"><span>Performance mode</span><input id="performance-mode-setting" type="checkbox"><small>Turns off shadows and lowers render resolution when needed.</small></label>
+            <label class="setting-toggle"><span>VSync</span><input id="vsync-setting" type="checkbox" checked></label>
+            <label class="setting-toggle"><span>Performance mode</span><input id="performance-mode-setting" type="checkbox"></label>
           </div>
           <div class="settings-panel" data-settings-panel="audio">
             <label class="setting-row"><span>Master volume <output id="master-volume-value">65%</output></span><input id="master-volume-setting" type="range" min="0" max="1" step="0.05" value="0.65"></label>
@@ -214,7 +214,7 @@
         </div>
       </section>
     </main>
-    <script type="module" src="./main.js?v=36"></script>
+    <script type="module" src="./main.js?v=37"></script>
   </body>
 </html>
 
