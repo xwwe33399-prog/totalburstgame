@@ -22,6 +22,7 @@ export class FirstPersonPlayer {
     this.position = new THREE.Vector3(); // feet position
     this.velocityY = 0;
     this.grounded = false;
+    this.groundY = 0;
     this.yaw = 0;
     this.pitch = 0;
     this.thirdPerson = false;
@@ -92,6 +93,7 @@ export class FirstPersonPlayer {
       this.spawn.set(chosen.x, chosen.y, chosen.z);
       this.position.copy(this.spawn);
       this.grounded = true;
+      this.groundY = chosen.y;
     }
     this.updateAvatar(1);
     this.updateCamera(1);
@@ -171,15 +173,26 @@ export class FirstPersonPlayer {
       }
     }
     this.velocityY -= GRAVITY * dt;
+    const oldFeetY = this.position.y;
     this.position.y += this.velocityY * dt;
+    if (this.velocityY > 0) {
+      const headHeight = Math.max(this.currentEyeHeight + 0.22, this.avatarHeight);
+      const ceiling = this.world.ceilingHeightAt?.(this.position.x, this.position.z, oldFeetY + headHeight - 0.02);
+      if (ceiling != null && this.position.y + headHeight > ceiling) {
+        this.position.y = ceiling - headHeight - 0.025;
+        this.velocityY = 0;
+      }
+    }
     const floor = this.world.floorHeightAt(this.position.x, this.position.z, this.position.y + this.currentEyeHeight);
     if (floor !== null && this.position.y <= floor && this.velocityY <= 0) {
       this.position.y = floor;
+      this.groundY = floor;
       this.velocityY = 0;
       this.grounded = true;
-    }
+    } else if (floor == null || this.position.y > floor + 0.08) this.grounded = false;
     if (this.position.y < this.world.bounds.min.y - 20) {
       this.position.copy(this.spawn);
+      this.groundY = this.spawn.y;
       this.velocityY = 0;
       this.grounded = true;
     }
@@ -214,6 +227,7 @@ export class FirstPersonPlayer {
 
   respawn() {
     this.position.copy(this.spawn);
+    this.groundY = this.spawn.y;
     this.velocityY = 0;
     this.health = 100;
     this.isDead = false;
@@ -231,7 +245,11 @@ export class FirstPersonPlayer {
     this.avatarHeight += (targetHeight - this.avatarHeight) * alpha;
     this.avatar.scale.y = this.avatarHeight;
     this.avatar.position.set(this.position.x, this.position.y + this.avatarHeight * 0.5, this.position.z);
-    this.avatarShadow.position.set(this.position.x, this.position.y + 0.018, this.position.z);
+    const airborne = Math.max(0, this.position.y - this.groundY);
+    const shadowScale = 1 + airborne * 0.12;
+    this.avatarShadow.position.set(this.position.x, this.groundY + 0.018, this.position.z);
+    this.avatarShadow.scale.set(shadowScale, shadowScale, 1);
+    this.avatarShadow.material.opacity = 0.28 / (1 + airborne * 0.35);
   }
 
   updateCamera() {
@@ -259,6 +277,15 @@ export class FirstPersonPlayer {
     if (this.world.canMove(this.position.x, this.position.z, this.position.y, dx, dz, RADIUS)) {
       this.position.x = x;
       this.position.z = z;
+      if (this.grounded) {
+        const floor = this.world.floorHeightAt(x, z, this.position.y + 2.6);
+        if (floor != null && floor > this.position.y && floor - this.position.y <= 0.48) {
+          this.position.y = floor;
+          this.groundY = floor;
+        } else if (floor == null || this.position.y - floor > 0.48) {
+          this.grounded = false;
+        }
+      }
     }
   }
 }
